@@ -15,6 +15,9 @@ try {
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $msbuild = & $vswhere -latest -prerelease -products * -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
 if (-not $msbuild) { throw 'MSBuild not found: install Visual Studio 2022 or later.' }
+# The VSSDK targets keep a copy of the manifest in obj/ and don't refresh it when
+# only the version changes, so the .vsix kept saying 0.1.0. Remove it first.
+Remove-Item "$PSScriptRoot/src/MDZip.VisualStudio/obj/*/*/extension.vsixmanifest" -ErrorAction SilentlyContinue
 & $msbuild "$PSScriptRoot/src/MDZip.VisualStudio/MDZip.VisualStudio.csproj" /restore /p:Configuration=Release /v:minimal /nologo
 if ($LASTEXITCODE -ne 0) { throw "MSBuild failed ($LASTEXITCODE)" }
 Get-Item "$PSScriptRoot/src/MDZip.VisualStudio/bin/Release/net48/MDZip.VisualStudio.vsix"

@@ -13,7 +13,7 @@ namespace MDZip.VisualStudio
     /// package the first time a .mdz file is opened.
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("#111", "#112", "0.1.0")]
+    [InstalledProductRegistration("#111", "#112", "0.1.3")]
     [Guid(PackageGuidString)]
     [ProvideEditorFactory(typeof(MdzEditorFactory), 110, TrustLevel = __VSEDITORTRUSTLEVEL.ETL_AlwaysTrusted)]
     [ProvideEditorExtension(typeof(MdzEditorFactory), ".mdz", 50, NameResourceID = 110)]
