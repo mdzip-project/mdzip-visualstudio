@@ -2,7 +2,8 @@
 # GitHub release. When the release is published, it goes to the Visual Studio
 # Marketplace too, if the VS_MARKETPLACE_PAT secret is set (an Azure DevOps
 # personal access token with Marketplace > Manage, for the mdzip-project
-# publisher).
+# publisher). To publish an existing release's .vsix again, run this by hand
+# with its tag.
 
 name: Release
 
@@ -11,6 +12,11 @@ on:
     tags: ['v*']
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose .vsix to publish to the Marketplace, for example v0.2.1
+        required: true
 
 permissions:
   contents: write
@@ -42,12 +48,12 @@ jobs:
         run: gh release create $env:GITHUB_REF_NAME src/MDZip.VisualStudio/bin/Release/net48/MDZip.VisualStudio.vsix --draft --prerelease --title "MDZip Editor for Visual Studio $env:GITHUB_REF_NAME" --generate-notes
 
   publish:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.release.tag_name }}
       - name: Publish to the Visual Studio Marketplace
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,12 +61,12 @@ jobs:
         shell: pwsh
         run: |
           if (-not $env:VS_MARKETPLACE_PAT) { Write-Host 'VS_MARKETPLACE_PAT is not set: skipping the Marketplace.'; exit 0 }
-          gh release download "${{ github.event.release.tag_name }}" --pattern '*.vsix' --dir vsix
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $publisher = Join-Path (& $vswhere -latest -property installationPath) 'VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe'
-          if (-not (Test-Path $publisher)) {
-            nuget install Microsoft.VSSDK.BuildTools -Version 17.14.2142 -OutputDirectory pkgs | Out-Null
-            $publisher = 'pkgs/Microsoft.VSSDK.BuildTools.17.14.2142/tools/vssdk/bin/VsixPublisher.exe'
-          }
+          gh release download $env:TAG --pattern '*.vsix' --dir vsix
+          # The copy in the VSSDK build tools' bin/lib folder, which has its sign-in
+          # libraries beside it. The one in the runner's Visual Studio couldn't load
+          # Microsoft.Identity.Client (VsixPub0031).
+          nuget install Microsoft.VSSDK.BuildTools -Version 17.14.2142 -OutputDirectory pkgs | Out-Null
+          $publisher = 'pkgs/Microsoft.VSSDK.BuildTools.17.14.2142/tools/vssdk/bin/lib/VsixPublisher.exe'
+          # The listing (marketplace/) comes from the default branch, so a fix to it doesn't need a new release.
           & $publisher publish -payload (Get-Item vsix/*.vsix).FullName -publishManifest marketplace/publishManifest.json -personalAccessToken $env:VS_MARKETPLACE_PAT -ignoreWarnings "VSIXValidatorWarning01,VSIXValidatorWarning02"
           if ($LASTEXITCODE -ne 0) { throw "VsixPublisher failed ($LASTEXITCODE)" }
