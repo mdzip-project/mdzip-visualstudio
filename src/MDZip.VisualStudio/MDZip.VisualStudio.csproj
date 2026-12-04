@@ -37,10 +37,15 @@
     <Reference Include="WindowsBase" />
     <Reference Include="System.Xaml" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.Design" />
   </ItemGroup>
   <ItemGroup>
     <None Update="source.extension.vsixmanifest" SubType="Designer" />
     <Content Include="WebView\**" IncludeInVSIX="true" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The MDZip MCP server (@mdzip/mcp-server), copied here by the webview build. -->
+    <Content Include="Mcp\**" IncludeInVSIX="true" CopyToOutputDirectory="PreserveNewest" />
+    <VSCTCompile Include="MdzipCommands.vsct" ResourceName="Menus.ctmenu" />
+    <Content Include="Resources\icon.png;Resources\LICENSE.txt" IncludeInVSIX="true" />
     <EmbeddedResource Update="VSPackage.resx">
       <MergeWithCTO>true</MergeWithCTO>
       <ManifestResourceName>VSPackage</ManifestResourceName>

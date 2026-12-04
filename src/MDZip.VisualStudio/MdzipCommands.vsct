@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tools > Connect MDZip to Copilot (MCP). Handled in MdzipPackage.cs (McpSetup.cs). -->
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable">
+  <Extern href="stdidcmd.h" />
+  <Extern href="vsshlids.h" />
+  <Commands package="guidMdzipPackage">
+    <Groups>
+      <Group guid="guidMdzipCommandSet" id="MdzipToolsGroup" priority="0x0600">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_TOOLS" />
+      </Group>
+    </Groups>
+    <Buttons>
+      <Button guid="guidMdzipCommandSet" id="cmdidConnectCopilot" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="MdzipToolsGroup" />
+        <Strings>
+          <ButtonText>Connect MDZip to Copilot (MCP)...</ButtonText>
+        </Strings>
+      </Button>
+    </Buttons>
+  </Commands>
+  <Symbols>
+    <GuidSymbol name="guidMdzipPackage" value="{4e1f6b7a-2c3d-4b8e-9f0a-6d5c4b3a2e1f}" />
+    <GuidSymbol name="guidMdzipCommandSet" value="{b3d6e2a1-5f47-4c8e-9a2b-7e1c0d4f6a35}">
+      <IDSymbol name="MdzipToolsGroup" value="0x1020" />
+      <IDSymbol name="cmdidConnectCopilot" value="0x0100" />
+    </GuidSymbol>
+  </Symbols>
+</CommandTable>

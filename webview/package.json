@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.ts --bundle --outfile=../src/MDZip.VisualStudio/WebView/editor.bundle.js --format=iife --platform=browser --minify && node -e \"require('fs').copyFileSync(require.resolve('@mdzip/editor/mdz-archive.worker.js'),'../src/MDZip.VisualStudio/WebView/mdz-archive.worker.js')\""
+    "build": "esbuild src/main.ts --bundle --outfile=../src/MDZip.VisualStudio/WebView/editor.bundle.js --format=iife --platform=browser --minify && node -e \"require('fs').copyFileSync(require.resolve('@mdzip/editor/mdz-archive.worker.js'),'../src/MDZip.VisualStudio/WebView/mdz-archive.worker.js')\" && node scripts/copy-mcp.cjs"
   },
   "dependencies": {
-    "@mdzip/editor": "^2.7.1"
+    "@mdzip/editor": "^2.7.1",
+    "@mdzip/mcp-server": "0.3.0"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

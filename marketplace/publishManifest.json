@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json.schemastore.org/vsix-publish",
+  "categories": ["documentation", "coding"],
+  "identity": {
+    "internalName": "mdzip-visualstudio"
+  },
+  "overview": "overview.md",
+  "priceCategory": "free",
+  "publisher": "mdzip-project",
+  "private": false,
+  "qna": true,
+  "repo": "https://github.com/mdzip-project/mdzip-visualstudio"
+}

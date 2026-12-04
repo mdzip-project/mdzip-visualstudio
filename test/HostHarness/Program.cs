@@ -2,7 +2,10 @@
 // extension's FileBridge, opens a file, types an edit, presses Ctrl+S and
 // saves to <out> the way the extension does (FileBridge.SaveTo). The whole process tree runs in a
 // job object that is killed above the memory limit.
-// Usage: HostHarness.exe <file.mdz> <out.mdz> [limitMB=6000]
+// Usage: HostHarness.exe <file.mdz> <out.mdz> [limitMB=6000] [ctrl-s|flush]
+//   ctrl-s: press Ctrl+S in the page after typing (the page asks to save)
+//   flush:  right after typing, ask the page for its edits the way a save from
+//           Visual Studio's menus does, and save when it says they're current
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -15,7 +18,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 static class Program
 {
-    static string file, output;
+    static string file, output, mode;
     static StreamWriter log;
     static readonly Stopwatch clock = Stopwatch.StartNew();
 
@@ -25,6 +28,7 @@ static class Program
         file = Path.GetFullPath(args[0]);
         output = Path.GetFullPath(args[1]);
         long limitMB = args.Length > 2 ? long.Parse(args[2]) : 6000;
+        mode = args.Length > 3 ? args[3] : "ctrl-s";
         log = new StreamWriter(output + ".log") { AutoFlush = true };
         JobLimit.Apply(limitMB * 1024 * 1024);
         Log($"file {new FileInfo(file).Length / 1048576} MB, limit {limitMB} MB");
@@ -69,6 +73,12 @@ static class Program
                 Log("typing");
                 webView.Focus();
                 await core.ExecuteScriptAsync("(() => { const el = document.querySelector('.cm-content'); el.focus(); document.execCommand('insertText', false, 'hello '); return !!el; })()");
+                if (mode == "flush")
+                {
+                    Log("flush (no wait after typing)");
+                    core.PostWebMessageAsJson("{\"type\":\"flush\"}");
+                    return;
+                }
                 await Task.Delay(5000);
                 Log("Ctrl+S");
                 await core.ExecuteScriptAsync("window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))");
@@ -76,6 +86,13 @@ static class Program
             else if (json.Contains("\"written\""))
             {
                 bridge.MarkWritten();
+                if (mode == "flush" && json.Contains("\"current\":true"))
+                {
+                    bridge.SaveTo(output);
+                    bridge.Dispose();
+                    Log($"RESULT saved after flush {new FileInfo(output).Length / 1048576.0:0.0} MB");
+                    Environment.Exit(0);
+                }
             }
             else if (json.Contains("\"save\""))
             {

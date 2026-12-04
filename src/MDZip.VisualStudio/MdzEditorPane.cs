@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Shell;
@@ -21,8 +22,11 @@ namespace MDZip.VisualStudio
     /// Visual Studio's dirty state and Save commands in step with the editor.
     /// See webview/src/main.ts for the messages both sides send.
     /// </summary>
-    public sealed class MdzEditorPane : WindowPane, IVsPersistDocData, IPersistFileFormat
+    public sealed class MdzEditorPane : WindowPane, IVsPersistDocData, IPersistFileFormat, IVsWindowFrameNotify3, IVsFileChangeEvents
     {
+        // How long a save waits for the editor to write its last edits.
+        private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(15);
+
         private const string HostName = FileBridge.PageHost;
         private const string FormatList = "MDZip file (*.mdz)\n*.mdz\n";
 
@@ -35,6 +39,23 @@ namespace MDZip.VisualStudio
         private bool dirty;
         private bool pageReady;
         private uint docCookie;
+
+        // The scratch file holds every edit (the page says 'stale' and 'written').
+        // A save from Visual Studio while it doesn't is held back: the page is
+        // asked to write ('flush'), then the save (or the close) runs again.
+        private bool scratchCurrent = true;
+        private VSSAVEFLAGS? saveAfterFlush;
+        private bool closeAfterFlush;
+        private DispatcherTimer flushTimer;
+        private bool frameHooked;
+
+        // Watching the file for changes made outside the editor (Copilot through
+        // the MDZip MCP server, git, another program).
+        private uint fileChangeCookie;
+        private DispatcherTimer reloadTimer;
+        // The file's time when the editor last loaded or saved it: a change
+        // event that leaves it there is our own write, not someone else's.
+        private DateTime knownWriteTime;
 
         public MdzEditorPane(MdzipPackage package) : base(package)
         {
@@ -97,13 +118,19 @@ namespace MDZip.VisualStudio
             {
                 case "ready":
                     pageReady = true;
+                    HookFrame();
                     SendOpen();
+                    break;
+                case "stale":
+                    scratchCurrent = false;
                     break;
                 case "dirty":
                     SetDirty((bool?)message["dirty"] ?? false);
                     break;
                 case "written":
                     bridge?.MarkWritten();
+                    scratchCurrent = (bool?)message["current"] ?? false;
+                    if (scratchCurrent || ((bool?)message["failed"] ?? false)) FinishFlush(scratchCurrent);
                     break;
                 case "save":
                     // Ctrl+S inside the editor: it flushed and posted the bytes first.
@@ -134,6 +161,8 @@ namespace MDZip.VisualStudio
                 ["fileName"] = Path.GetFileName(fileName),
                 ["colorScheme"] = CurrentColorScheme(),
             };
+            scratchCurrent = true;
+            CancelFlush();
             try { bridge?.PostWithScratchHandle(message.ToString(Formatting.None)); }
             catch (Exception ex) { ShowError("The MDZip editor couldn't open " + fileName + ": " + ex.Message); }
         }
@@ -167,6 +196,56 @@ namespace MDZip.VisualStudio
             return shell.SaveDocDataToFile(flags, this, fileName, out _, out _);
         }
 
+        // Asks the page to write its edits; the held-back save or close runs in FinishFlush.
+        private void RequestFlush()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (flushTimer == null)
+            {
+                flushTimer = new DispatcherTimer { Interval = FlushTimeout };
+                flushTimer.Tick += (s, e) =>
+                {
+                    ThreadHelper.ThrowIfNotOnUIThread();
+                    flushTimer.Stop();
+                    ShowError("The MDZip editor didn't hand over its last changes in time, so nothing was saved. Try saving again.");
+                    CancelFlush();
+                };
+            }
+            flushTimer.Stop();
+            flushTimer.Start();
+            Post(new JObject { ["type"] = "flush" });
+        }
+
+        private void CancelFlush()
+        {
+            flushTimer?.Stop();
+            saveAfterFlush = null;
+            closeAfterFlush = false;
+        }
+
+        private void FinishFlush(bool current)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (flushTimer == null || !flushTimer.IsEnabled) return;
+            VSSAVEFLAGS? save = saveAfterFlush;
+            bool close = closeAfterFlush;
+            CancelFlush();
+            if (!current) return; // The page reported why.
+            if (save.HasValue) SaveThroughShell(save.Value);
+            if (close && GetService(typeof(SVsWindowFrame)) is IVsWindowFrame frame)
+                frame.CloseFrame((uint)__FRAMECLOSE.FRAMECLOSE_PromptSave);
+        }
+
+        // Lets OnClose hold back closing until the scratch file is current.
+        private void HookFrame()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (frameHooked || !(GetService(typeof(SVsWindowFrame)) is IVsWindowFrame frame)) return;
+            frame.GetProperty((int)__VSFPROPID.VSFPROPID_ViewHelper, out object existing);
+            if (existing == null)
+                frameHooked = ErrorHandler.Succeeded(frame.SetProperty((int)__VSFPROPID.VSFPROPID_ViewHelper, this));
+        }
+
         private void ShowError(string text)
         {
             VsShellUtilities.ShowMessageBox(package, text, "MDZip", OLEMSGICON.OLEMSGICON_WARNING, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
@@ -186,7 +265,7 @@ namespace MDZip.VisualStudio
             return VSConstants.S_OK;
         }
 
-        int Microsoft.VisualStudio.OLE.Interop.IPersist.GetClassID(out Guid pClassID) => ((IPersistFileFormat)this).GetClassID(out pClassID);
+        int Microsoft.VisualStudio.OLE.Interop.IPersist.GetClassID(out Guid pClassID) => ((IPersistFileFormat)this).GetClassID(out pClassID); // Only fills in a GUID: safe on any thread.
 
         int IPersistFileFormat.IsDirty(out int pfIsDirty)
         {
@@ -207,6 +286,8 @@ namespace MDZip.VisualStudio
             }
             fileName = pszFilename;
             dirty = false;
+            knownWriteTime = File.GetLastWriteTimeUtc(pszFilename);
+            WatchFile();
             SendOpen();
             return VSConstants.S_OK;
         }
@@ -218,7 +299,19 @@ namespace MDZip.VisualStudio
             try
             {
                 if (bridge == null) throw new InvalidOperationException("the editor isn't running");
-                bridge.SaveTo(target);
+                bool same = string.Equals(target, fileName, StringComparison.OrdinalIgnoreCase);
+                IVsFileChangeEx fileChange = same ? GetService(typeof(SVsFileChangeEx)) as IVsFileChangeEx : null;
+                fileChange?.IgnoreFile(0, target, 1);
+                try { bridge.SaveTo(target); }
+                finally
+                {
+                    if (fileChange != null)
+                    {
+                        fileChange.SyncFile(target);
+                        fileChange.IgnoreFile(0, target, 0);
+                    }
+                    if (same) knownWriteTime = File.GetLastWriteTimeUtc(target);
+                }
             }
             catch (Exception ex)
             {
@@ -278,6 +371,15 @@ namespace MDZip.VisualStudio
             pbstrMkDocumentNew = null;
             pfSaveCanceled = 0;
             if (!(GetService(typeof(SVsUIShell)) is IVsUIShell shell)) return VSConstants.E_FAIL;
+            if (dirty && !scratchCurrent && pageReady)
+            {
+                // The editor has edits it hasn't written yet: get them, then save.
+                // (Save All or closing Visual Studio stop here; they work when tried again.)
+                pfSaveCanceled = 1;
+                saveAfterFlush = dwSave;
+                RequestFlush();
+                return VSConstants.S_OK;
+            }
             // Save, Save As and Save Copy As: the shell shows any dialog, then calls IPersistFileFormat.Save.
             return shell.SaveDocDataToFile(dwSave, this, fileName, out pbstrMkDocumentNew, out pfSaveCanceled);
         }
@@ -292,7 +394,9 @@ namespace MDZip.VisualStudio
 
         int IVsPersistDocData.RenameDocData(uint grfAttribs, IVsHierarchy pHierNew, uint itemidNew, string pszMkDocumentNew)
         {
+            ThreadHelper.ThrowIfNotOnUIThread();
             fileName = pszMkDocumentNew;
+            WatchFile();
             return VSConstants.S_OK;
         }
 
@@ -308,11 +412,92 @@ namespace MDZip.VisualStudio
             return ((IPersistFileFormat)this).Load(fileName, 0, 0);
         }
 
+        // ---------- IVsWindowFrameNotify3 ----------
+
+        int IVsWindowFrameNotify3.OnClose(ref uint pgrfSaveOptions)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            bool willPrompt = (pgrfSaveOptions & (uint)__FRAMECLOSE.FRAMECLOSE_NoSave) == 0;
+            if (dirty && !scratchCurrent && pageReady && willPrompt)
+            {
+                // Get the editor's last edits before Visual Studio asks to save them.
+                closeAfterFlush = true;
+                RequestFlush();
+                return VSConstants.E_ABORT;
+            }
+            return VSConstants.S_OK;
+        }
+
+        int IVsWindowFrameNotify3.OnShow(int fShow) => VSConstants.S_OK;
+        int IVsWindowFrameNotify3.OnMove(int x, int y, int w, int h) => VSConstants.S_OK;
+        int IVsWindowFrameNotify3.OnSize(int x, int y, int w, int h) => VSConstants.S_OK;
+        int IVsWindowFrameNotify3.OnDockableChange(int fDockable, int x, int y, int w, int h) => VSConstants.S_OK;
+
+        // ---------- Changes on disk ----------
+
+        private void WatchFile()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            UnwatchFile();
+            if (fileName != null && GetService(typeof(SVsFileChangeEx)) is IVsFileChangeEx fileChange)
+                fileChange.AdviseFileChange(fileName, (uint)(_VSFILECHANGEFLAGS.VSFILECHG_Time | _VSFILECHANGEFLAGS.VSFILECHG_Size), this, out fileChangeCookie);
+        }
+
+        private void UnwatchFile()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (fileChangeCookie != 0 && GetService(typeof(SVsFileChangeEx)) is IVsFileChangeEx fileChange)
+                fileChange.UnadviseFileChange(fileChangeCookie);
+            fileChangeCookie = 0;
+        }
+
+        int IVsFileChangeEvents.FilesChanged(uint cChanges, string[] rgpszFile, uint[] rggrfChange)
+        {
+            // Writers often touch a file more than once (temp file, rename): wait for quiet.
+            _ = package.JoinableTaskFactory.RunAsync(async () =>
+            {
+                await package.JoinableTaskFactory.SwitchToMainThreadAsync();
+                if (reloadTimer == null)
+                {
+                    reloadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+                    reloadTimer.Tick += (s, e) => { reloadTimer.Stop(); ReloadFromDisk(); };
+                }
+                reloadTimer.Stop();
+                reloadTimer.Start();
+            });
+            return VSConstants.S_OK;
+        }
+
+        int IVsFileChangeEvents.DirectoryChanged(string pszDirectory) => VSConstants.S_OK;
+
+        private void ReloadFromDisk()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (fileName == null || !File.Exists(fileName) || !pageReady) return;
+            DateTime writeTime = File.GetLastWriteTimeUtc(fileName);
+            if (writeTime == knownWriteTime) return;
+            knownWriteTime = writeTime;
+            if (dirty)
+            {
+                int answer = VsShellUtilities.ShowMessageBox(package,
+                    Path.GetFileName(fileName) + " was changed outside the editor.\n\nReload it? Your unsaved changes here will be lost. Choose No to keep them; saving will then replace the other changes.",
+                    "MDZip", OLEMSGICON.OLEMSGICON_QUERY, OLEMSGBUTTON.OLEMSGBUTTON_YESNO, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_SECOND);
+                if (answer != (int)VSConstants.MessageBoxResult.IDYES) return;
+            }
+            dirty = false;
+            SetDirty(false);
+            SendOpen();
+        }
+
         protected override void Dispose(bool disposing)
         {
+            ThreadHelper.ThrowIfNotOnUIThread();
             if (disposing)
             {
                 VSColorTheme.ThemeChanged -= OnThemeChanged;
+                UnwatchFile();
+                flushTimer?.Stop();
+                reloadTimer?.Stop();
                 webView?.Dispose();
                 webView = null;
                 bridge?.Dispose();

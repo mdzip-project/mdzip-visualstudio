@@ -6,3 +6,5 @@ obj/
 # Built by `npm run build` in webview/ and packed into the VSIX.
 src/MDZip.VisualStudio/WebView/editor.bundle.js
 src/MDZip.VisualStudio/WebView/mdz-archive.worker.js
+# Copied from @mdzip/mcp-server by the webview build.
+src/MDZip.VisualStudio/Mcp/

@@ -1,0 +1,66 @@
+# Builds the .vsix for a version tag (v0.2.0) and attaches it to a draft
+# GitHub release. When the release is published, it goes to the Visual Studio
+# Marketplace too, if the VS_MARKETPLACE_PAT secret is set (an Azure DevOps
+# personal access token with Marketplace > Manage, for the mdzip-project
+# publisher).
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the tag matches the manifest
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content src/MDZip.VisualStudio/source.extension.vsixmanifest)).PackageManifest.Metadata.Identity.Version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME doesn't match manifest version $version" }
+      - name: Install web view packages
+        working-directory: webview
+        run: npm ci
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1
+      - name: Draft release with the .vsix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: gh release create $env:GITHUB_REF_NAME src/MDZip.VisualStudio/bin/Release/net48/MDZip.VisualStudio.vsix --draft --prerelease --title "MDZip Editor for Visual Studio $env:GITHUB_REF_NAME" --generate-notes
+
+  publish:
+    if: github.event_name == 'release'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Publish to the Visual Studio Marketplace
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VS_MARKETPLACE_PAT: ${{ secrets.VS_MARKETPLACE_PAT }}
+        shell: pwsh
+        run: |
+          if (-not $env:VS_MARKETPLACE_PAT) { Write-Host 'VS_MARKETPLACE_PAT is not set: skipping the Marketplace.'; exit 0 }
+          gh release download "${{ github.event.release.tag_name }}" --pattern '*.vsix' --dir vsix
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $publisher = Join-Path (& $vswhere -latest -property installationPath) 'VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe'
+          if (-not (Test-Path $publisher)) {
+            nuget install Microsoft.VSSDK.BuildTools -Version 17.14.2142 -OutputDirectory pkgs | Out-Null
+            $publisher = 'pkgs/Microsoft.VSSDK.BuildTools.17.14.2142/tools/vssdk/bin/VsixPublisher.exe'
+          }
+          & $publisher publish -payload (Get-Item vsix/*.vsix).FullName -publishManifest marketplace/publishManifest.json -personalAccessToken $env:VS_MARKETPLACE_PAT -ignoreWarnings "VSIXValidatorWarning01,VSIXValidatorWarning02"
+          if ($LASTEXITCODE -ne 0) { throw "VsixPublisher failed ($LASTEXITCODE)" }

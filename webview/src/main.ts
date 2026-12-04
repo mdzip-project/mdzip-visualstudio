@@ -12,13 +12,15 @@
 //
 // Messages from Visual Studio (PostWebMessageAsJson...):
 //   { type: 'open', fileName, colorScheme } + scratch handle   load (or reload) the file
+//   { type: 'flush' }                          write the scratch file now (a save from Visual Studio is waiting)
 //   { type: 'persisted' }                      the file was saved: clear dirty
 //   { type: 'colorScheme', colorScheme }       Visual Studio's theme changed
 // Messages to Visual Studio (chrome.webview.postMessage):
 //   { type: 'ready' }                          the page is loaded; send 'open'
 //   { type: 'opened' }                         the file is shown
 //   { type: 'dirty', dirty }                   unsaved changes or not
-//   { type: 'written' }                        the scratch file holds the latest bytes
+//   { type: 'stale' }                          an edit isn't in the scratch file yet
+//   { type: 'written', current }               the scratch file was written; current: it has every edit
 //   { type: 'save' }                           Ctrl+S: the scratch file was just written; save it
 //   { type: 'error', message }
 import { MdzipWorkspaceView } from '@mdzip/editor';
@@ -63,19 +65,35 @@ let saving = false;
 // False while a file is opening: the editor reports a change as it loads,
 // and writing the whole archive then would only copy it for nothing.
 let acceptChanges = false;
+// Counts edits, so a write can tell whether anything changed after its bytes
+// were taken. Visual Studio holds back a save until the scratch file is current.
+let changeSeq = 0;
+let stale = false;
+let pendingSeq = 0;
+
+function markEdited(): void {
+  if (!acceptChanges) return;
+  changeSeq++;
+  if (!stale) {
+    stale = true;
+    post({ type: 'stale' });
+  }
+}
 
 // Write bytes to the scratch file. Writes run one at a time, in order; the
 // browser writes to a swap file and swaps it in on close(), so Visual Studio
 // never sees a half-written file.
 // Resolves false if the write failed (the page has already reported it).
-function write(bytes: Uint8Array): Promise<boolean> {
+function write(bytes: Uint8Array, seq: number): Promise<boolean> {
   const target = scratch;
   writing = writing.then(async () => {
     if (!target) throw new Error('Visual Studio gave the editor no file to write to');
     const stream = await target.createWritable();
     await stream.write(new Blob([bytes as BlobPart]));
     await stream.close();
-    post({ type: 'written' });
+    const current = seq === changeSeq;
+    if (current) stale = false;
+    post({ type: 'written', current });
     return true;
   }).catch((error) => {
     post({ type: 'error', message: 'Could not keep your changes for saving: ' + errorText(error) });
@@ -86,17 +104,20 @@ function write(bytes: Uint8Array): Promise<boolean> {
 
 function scheduleWrite(bytes: Uint8Array): void {
   if (!acceptChanges) return;
+  markEdited();
   pendingBytes = bytes;
+  pendingSeq = changeSeq;
   window.clearTimeout(writeTimer);
   writeTimer = window.setTimeout(() => {
     const bytesToWrite = pendingBytes;
     pendingBytes = null;
-    if (bytesToWrite) void write(bytesToWrite);
+    if (bytesToWrite) void write(bytesToWrite, pendingSeq);
   }, WRITE_DELAY_MS);
 }
 
 async function open(fileName: string, colorScheme: 'light' | 'dark', handle: FileSystemFileHandle | null): Promise<void> {
   acceptChanges = false;
+  stale = false;
   scratch = handle;
   window.clearTimeout(writeTimer);
   pendingBytes = null;
@@ -108,6 +129,8 @@ async function open(fileName: string, colorScheme: 'light' | 'dark', handle: Fil
   view = new MdzipWorkspaceView(root, {
     controls: { preset: 'hosted-editor', search: true },
     initialColorScheme: colorScheme,
+    // Edits count in onChanged and the input events below, not here: this
+    // fires after onChanged for the same edit and would make that write look stale.
     onDirtyChanged: (snapshot) => post({ type: 'dirty', dirty: snapshot.dirty }),
     onChanged: (changed) => scheduleWrite(changed),
     onFailed: (error: unknown) => post({ type: 'error', message: errorText(error) }),
@@ -118,23 +141,50 @@ async function open(fileName: string, colorScheme: 'light' | 'dark', handle: Fil
   post({ type: 'opened' });
 }
 
-// Ctrl+S: commit pending editor text, write the scratch file, then ask
-// Visual Studio to save it (it copies the file and answers 'persisted').
+// Commit pending editor text and write the scratch file. Resolves false if
+// that failed (already reported).
+async function flushAndWrite(): Promise<boolean> {
+  if (!view) return false;
+  window.clearTimeout(writeTimer);
+  pendingBytes = null;
+  const flushed = await view.flush();
+  if (!flushed) return false;
+  // The bytes hold every edit made up to now.
+  const seq = changeSeq;
+  return write(new Uint8Array(await flushed.bytes.arrayBuffer()), seq);
+}
+
+// Ctrl+S: write the scratch file, then ask Visual Studio to save it (it
+// copies the file and answers 'persisted').
 async function save(): Promise<void> {
   if (!view || saving) return;
   saving = true;
   try {
-    window.clearTimeout(writeTimer);
-    pendingBytes = null;
-    const flushed = await view.flush();
-    if (!flushed) return;
-    if (await write(new Uint8Array(await flushed.bytes.arrayBuffer()))) post({ type: 'save' });
+    if (await flushAndWrite()) post({ type: 'save' });
   } catch (error) {
     post({ type: 'error', message: 'Save failed: ' + errorText(error) });
   } finally {
     saving = false;
   }
 }
+
+// A save from Visual Studio (File > Save, Save All, the close prompt) is
+// waiting: write the scratch file now and say whether it's current.
+async function flushForHost(): Promise<void> {
+  try {
+    if (!stale) {
+      post({ type: 'written', current: true });
+      return;
+    }
+    if (!(await flushAndWrite())) post({ type: 'written', current: false, failed: true });
+  } catch (error) {
+    post({ type: 'error', message: 'Could not keep your changes for saving: ' + errorText(error) });
+    post({ type: 'written', current: false, failed: true });
+  }
+}
+
+// Edits the editor hasn't reported yet (typing it commits a moment later).
+for (const type of ['beforeinput', 'paste', 'cut', 'drop']) document.addEventListener(type, markEdited, true);
 
 host?.addEventListener('message', (event) => {
   const message = event.data as { type?: string; fileName?: string; colorScheme?: 'light' | 'dark' };
@@ -143,6 +193,9 @@ host?.addEventListener('message', (event) => {
       void open(message.fileName ?? 'document.mdz', message.colorScheme ?? 'dark', (event.additionalObjects?.[0] as FileSystemFileHandle | undefined) ?? null).catch((error) =>
         post({ type: 'error', message: 'Could not open the file: ' + errorText(error) }),
       );
+      break;
+    case 'flush':
+      void flushForHost();
       break;
     case 'persisted':
       view?.markPersisted();
