@@ -65,8 +65,8 @@ jobs:
           # The copy in the VSSDK build tools' bin/lib folder, which has its sign-in
           # libraries beside it. The one in the runner's Visual Studio couldn't load
           # Microsoft.Identity.Client (VsixPub0031).
-          nuget install Microsoft.VSSDK.BuildTools -Version 17.14.2142 -OutputDirectory pkgs | Out-Null
-          $publisher = 'pkgs/Microsoft.VSSDK.BuildTools.17.14.2142/tools/vssdk/bin/lib/VsixPublisher.exe'
+          nuget install Microsoft.VSSDK.BuildTools -Version 18.12.1606 -OutputDirectory pkgs | Out-Null
+          $publisher = 'pkgs/Microsoft.VSSDK.BuildTools.18.12.1606/tools/vssdk/bin/lib/VsixPublisher.exe'
           # The listing (marketplace/) comes from the default branch, so a fix to it doesn't need a new release.
           & $publisher publish -payload (Get-Item vsix/*.vsix).FullName -publishManifest marketplace/publishManifest.json -personalAccessToken $env:VS_MARKETPLACE_PAT -ignoreWarnings "VSIXValidatorWarning01,VSIXValidatorWarning02"
           if ($LASTEXITCODE -ne 0) { throw "VsixPublisher failed ($LASTEXITCODE)" }
