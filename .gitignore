@@ -1,0 +1,8 @@
+node_modules/
+bin/
+obj/
+.vs/
+*.user
+# Built by `npm run build` in webview/ and packed into the VSIX.
+src/MDZip.VisualStudio/WebView/editor.bundle.js
+src/MDZip.VisualStudio/WebView/mdz-archive.worker.js

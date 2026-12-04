@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none';
+                 img-src data: blob: https://mdzip.vs;
+                 style-src https://mdzip.vs 'unsafe-inline';
+                 script-src https://mdzip.vs;
+                 worker-src https://mdzip.vs blob:;">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MDZip Editor</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { position: relative; background: #1e1e1e; }
+    #mdzip-loading {
+      position: absolute; inset: 0; z-index: 100;
+      display: flex; align-items: center; justify-content: center;
+      color: #9a9a9e; font: 13px "Segoe UI", sans-serif; pointer-events: none;
+    }
+    #mdzip-editor-root { height: 100%; }
+  </style>
+</head>
+<body>
+  <div id="mdzip-loading">Loading…</div>
+  <main id="mdzip-editor-root"></main>
+  <script src="editor.bundle.js"></script>
+</body>
+</html>

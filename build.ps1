@@ -1,0 +1,20 @@
+# Builds the web view bundle, then the .vsix, with Visual Studio's own MSBuild.
+# Output: src/MDZip.VisualStudio/bin/Release/net48/MDZip.VisualStudio.vsix
+# Native tools are checked by exit code: Windows PowerShell 5.1 treats any
+# stderr output from them as an error under ErrorActionPreference=Stop.
+Push-Location "$PSScriptRoot/webview"
+try {
+    if (-not (Test-Path node_modules)) {
+        npm install --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw "npm install failed ($LASTEXITCODE)" }
+    }
+    npm run build
+    if ($LASTEXITCODE -ne 0) { throw "Web view build failed ($LASTEXITCODE)" }
+} finally { Pop-Location }
+
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$msbuild = & $vswhere -latest -prerelease -products * -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+if (-not $msbuild) { throw 'MSBuild not found: install Visual Studio 2022 or later.' }
+& $msbuild "$PSScriptRoot/src/MDZip.VisualStudio/MDZip.VisualStudio.csproj" /restore /p:Configuration=Release /v:minimal /nologo
+if ($LASTEXITCODE -ne 0) { throw "MSBuild failed ($LASTEXITCODE)" }
+Get-Item "$PSScriptRoot/src/MDZip.VisualStudio/bin/Release/net48/MDZip.VisualStudio.vsix"
