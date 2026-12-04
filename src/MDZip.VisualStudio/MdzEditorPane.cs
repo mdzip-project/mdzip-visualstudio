@@ -23,14 +23,15 @@ namespace MDZip.VisualStudio
     /// </summary>
     public sealed class MdzEditorPane : WindowPane, IVsPersistDocData, IPersistFileFormat
     {
-        private const string HostName = "mdzip.vs";
+        private const string HostName = FileBridge.PageHost;
         private const string FormatList = "MDZip file (*.mdz)\n*.mdz\n";
 
         private readonly MdzipPackage package;
         private readonly Grid root = new Grid();
         private WebView2 webView;
         private string fileName;
-        private byte[] latestBytes;
+        // Moves the file's bytes between the page and disk (never through this process).
+        private FileBridge bridge;
         private bool dirty;
         private bool pageReady;
         private uint docCookie;
@@ -64,6 +65,7 @@ namespace MDZip.VisualStudio
                 core.SetVirtualHostNameToFolderMapping(HostName, webDir, CoreWebView2HostResourceAccessKind.Allow);
                 core.Settings.IsStatusBarEnabled = false;
                 core.WebMessageReceived += OnWebMessageReceived;
+                bridge = new FileBridge(core, () => fileName);
                 // Links out of the document open in the default browser, never in the editor.
                 core.NewWindowRequested += (s, e) => { e.Handled = true; OpenExternal(e.Uri); };
                 core.NavigationStarting += (s, e) =>
@@ -100,12 +102,11 @@ namespace MDZip.VisualStudio
                 case "dirty":
                     SetDirty((bool?)message["dirty"] ?? false);
                     break;
-                case "changed":
-                    latestBytes = Convert.FromBase64String((string)message["base64"] ?? string.Empty);
+                case "written":
+                    bridge?.MarkWritten();
                     break;
-                case "saveBytes":
-                    // Ctrl+S inside the editor: it flushed and sent the bytes.
-                    latestBytes = Convert.FromBase64String((string)message["base64"] ?? string.Empty);
+                case "save":
+                    // Ctrl+S inside the editor: it flushed and posted the bytes first.
                     SaveThroughShell(VSSAVEFLAGS.VSSAVE_Save);
                     break;
                 case "error":
@@ -124,14 +125,17 @@ namespace MDZip.VisualStudio
 
         private void SendOpen()
         {
-            if (!pageReady || latestBytes == null) return;
-            Post(new JObject
+            if (!pageReady || fileName == null) return;
+            // The page then fetches the bytes from https://mdzip-file.vs/file,
+            // and writes its edits to the scratch file whose handle goes with this.
+            var message = new JObject
             {
                 ["type"] = "open",
                 ["fileName"] = Path.GetFileName(fileName),
-                ["base64"] = Convert.ToBase64String(latestBytes),
                 ["colorScheme"] = CurrentColorScheme(),
-            });
+            };
+            try { bridge?.PostWithScratchHandle(message.ToString(Formatting.None)); }
+            catch (Exception ex) { ShowError("The MDZip editor couldn't open " + fileName + ": " + ex.Message); }
         }
 
         private void OnThemeChanged(ThemeChangedEventArgs e)
@@ -196,13 +200,9 @@ namespace MDZip.VisualStudio
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             if (string.IsNullOrEmpty(pszFilename)) return VSConstants.E_INVALIDARG;
-            try
+            if (!File.Exists(pszFilename))
             {
-                latestBytes = File.ReadAllBytes(pszFilename);
-            }
-            catch (Exception ex)
-            {
-                ShowError("Couldn't read " + pszFilename + ": " + ex.Message);
+                ShowError("Couldn't find " + pszFilename);
                 return VSConstants.E_FAIL;
             }
             fileName = pszFilename;
@@ -215,10 +215,10 @@ namespace MDZip.VisualStudio
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             string target = string.IsNullOrEmpty(pszFilename) ? fileName : pszFilename;
-            if (latestBytes == null) return VSConstants.E_FAIL;
             try
             {
-                File.WriteAllBytes(target, latestBytes);
+                if (bridge == null) throw new InvalidOperationException("the editor isn't running");
+                bridge.SaveTo(target);
             }
             catch (Exception ex)
             {
@@ -315,6 +315,8 @@ namespace MDZip.VisualStudio
                 VSColorTheme.ThemeChanged -= OnThemeChanged;
                 webView?.Dispose();
                 webView = null;
+                bridge?.Dispose();
+                bridge = null;
             }
             base.Dispose(disposing);
         }
