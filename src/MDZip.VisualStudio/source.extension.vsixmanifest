@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="MDZip.VisualStudio.9b6c1f8e-6a2d-4c3e-9a51-2f7e0c4d8b13" Version="0.2.0" Language="en-US" Publisher="mdzip-project" />
+    <Identity Id="MDZip.VisualStudio.9b6c1f8e-6a2d-4c3e-9a51-2f7e0c4d8b13" Version="0.2.1" Language="en-US" Publisher="mdzip-project" />
     <DisplayName>MDZip Editor</DisplayName>
     <Description xml:space="preserve">Open, edit and save MDZip (.mdz) files in Visual Studio: Markdown and its images in one portable file, with live preview. Connects Copilot to .mdz files through the MDZip MCP server.</Description>
     <MoreInfo>https://mdzip.org</MoreInfo>

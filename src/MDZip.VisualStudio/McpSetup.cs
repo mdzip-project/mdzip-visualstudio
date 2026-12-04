@@ -24,6 +24,11 @@ namespace MDZip.VisualStudio
     internal static class McpSetup
     {
         public const string ServerName = "MDZip";
+        // The server refuses archives over 100 MB by default. The editor
+        // handles far bigger ones (books.mdz, 146 MB: the server lists, reads
+        // and searches it in under a second at about 270 MB of memory), so
+        // allow up to 1 GB, the unpacked limit being 10 times that.
+        private const string MaxFileMb = "1024";
 
         private static string ExtensionServer =>
             Path.Combine(Path.GetDirectoryName(typeof(McpSetup).Assembly.Location), "Mcp", "mdzip-mcp-server.js");
@@ -75,7 +80,7 @@ namespace MDZip.VisualStudio
             {
                 ["type"] = "stdio",
                 ["command"] = node,
-                ["args"] = new JArray(InstalledServer),
+                ["args"] = new JArray(InstalledServer, "--max-file-mb", MaxFileMb),
             };
             if (!(config["servers"] is JObject servers))
             {

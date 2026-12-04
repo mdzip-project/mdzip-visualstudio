@@ -20,7 +20,7 @@ Open, edit and save [MDZip](https://mdzip.org) (`.mdz`) files in Visual Studio 2
 2. Open GitHub Copilot Chat, switch to **Agent** mode, select **Tools** and tick the MDZip tools (Visual Studio starts them turned off).
 3. Ask, for example, "Summarize C:\notes\meeting.mdz" or "Add a Next steps section to report.mdz".
 
-The server runs on Node.js 20 or later: the one on your PATH, or the copy Visual Studio ships with its web development workloads.
+The server runs on Node.js 20 or later: the one on your PATH, or the copy Visual Studio ships with its web development workloads. It accepts archives up to 1 GB; change `--max-file-mb` in the entry to allow more or less.
 
 ## Requirements
 
