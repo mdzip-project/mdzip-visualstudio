@@ -1,28 +1,347 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tools > Connect MDZip to Copilot (MCP). Handled in MdzipPackage.cs (McpSetup.cs). -->
+<!--
+  Tools > MDZip, View > Other Windows > MDZip Contents / MDZip Search, and the
+  MDZip Contents tool window's toolbar and right-click menu. Ids match
+  PackageIds in ContentsCommands.cs; handlers are in MdzipPackage.cs and
+  ContentsCommands.cs.
+-->
 <CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable">
   <Extern href="stdidcmd.h" />
   <Extern href="vsshlids.h" />
+  <Include href="KnownImageIds.vsct" />
   <Commands package="guidMdzipPackage">
+    <Menus>
+      <Menu guid="guidMdzipCommandSet" id="MdzipToolsMenu" priority="0x0100" type="Menu">
+        <Parent guid="guidMdzipCommandSet" id="MdzipToolsGroup" />
+        <Strings>
+          <ButtonText>MDZip</ButtonText>
+        </Strings>
+      </Menu>
+      <Menu guid="guidMdzipCommandSet" id="ContentsToolbar" type="ToolWindowToolbar">
+        <CommandFlag>DefaultDocked</CommandFlag>
+        <Strings>
+          <ButtonText>MDZip Contents</ButtonText>
+        </Strings>
+      </Menu>
+      <Menu guid="guidMdzipCommandSet" id="ContentsContextMenu" type="Context">
+        <Strings>
+          <ButtonText>MDZip Contents</ButtonText>
+        </Strings>
+      </Menu>
+    </Menus>
+
     <Groups>
       <Group guid="guidMdzipCommandSet" id="MdzipToolsGroup" priority="0x0600">
         <Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_TOOLS" />
       </Group>
+      <Group guid="guidMdzipCommandSet" id="ToolsWindowsGroup" priority="0x0100">
+        <Parent guid="guidMdzipCommandSet" id="MdzipToolsMenu" />
+      </Group>
+      <Group guid="guidMdzipCommandSet" id="ToolsConnectGroup" priority="0x0200">
+        <Parent guid="guidMdzipCommandSet" id="MdzipToolsMenu" />
+      </Group>
+      <Group guid="guidMdzipCommandSet" id="ToolsMcpGroup" priority="0x0300">
+        <Parent guid="guidMdzipCommandSet" id="MdzipToolsMenu" />
+      </Group>
+      <Group guid="guidMdzipCommandSet" id="ToolsSettingsGroup" priority="0x0400">
+        <Parent guid="guidMdzipCommandSet" id="MdzipToolsMenu" />
+      </Group>
+
+      <Group guid="guidMdzipCommandSet" id="ContentsToolbarGroup" priority="0x0100">
+        <Parent guid="guidMdzipCommandSet" id="ContentsToolbar" />
+      </Group>
+      <Group guid="guidMdzipCommandSet" id="ContentsToolbarGroup2" priority="0x0200">
+        <Parent guid="guidMdzipCommandSet" id="ContentsToolbar" />
+      </Group>
+
+      <Group guid="guidMdzipCommandSet" id="ContextOpenGroup" priority="0x0100">
+        <Parent guid="guidMdzipCommandSet" id="ContentsContextMenu" />
+      </Group>
+      <Group guid="guidMdzipCommandSet" id="ContextNewGroup" priority="0x0200">
+        <Parent guid="guidMdzipCommandSet" id="ContentsContextMenu" />
+      </Group>
+      <Group guid="guidMdzipCommandSet" id="ContextEditGroup" priority="0x0300">
+        <Parent guid="guidMdzipCommandSet" id="ContentsContextMenu" />
+      </Group>
+      <Group guid="guidMdzipCommandSet" id="ContextArchiveGroup" priority="0x0400">
+        <Parent guid="guidMdzipCommandSet" id="ContentsContextMenu" />
+      </Group>
     </Groups>
+
     <Buttons>
-      <Button guid="guidMdzipCommandSet" id="cmdidConnectCopilot" priority="0x0100" type="Button">
-        <Parent guid="guidMdzipCommandSet" id="MdzipToolsGroup" />
+      <!-- Tools > MDZip -->
+      <Button guid="guidMdzipCommandSet" id="cmdidShowContents" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsWindowsGroup" />
+        <Icon guid="ImageCatalogGuid" id="MarkdownFile" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
-          <ButtonText>Connect MDZip to Copilot (MCP)...</ButtonText>
+          <ButtonText>MDZip Contents</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidShowSearch" priority="0x0200" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsWindowsGroup" />
+        <Icon guid="ImageCatalogGuid" id="Search" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>Search MDZip Archives...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidConnectCopilot" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsConnectGroup" />
+        <Strings>
+          <ButtonText>Connect to Copilot in Visual Studio (MCP)...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidConnectClaudeCode" priority="0x0200" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsConnectGroup" />
+        <Strings>
+          <ButtonText>Connect to Claude Code...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidConnectCodex" priority="0x0300" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsConnectGroup" />
+        <Strings>
+          <ButtonText>Connect to Codex...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidConnectCursor" priority="0x0400" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsConnectGroup" />
+        <Strings>
+          <ButtonText>Connect to Cursor...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidConnectCopilotCli" priority="0x0500" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsConnectGroup" />
+        <Strings>
+          <ButtonText>Connect to the GitHub Copilot App and CLI...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidCopyMcpSnippet" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsMcpGroup" />
+        <Strings>
+          <ButtonText>Copy MCP Server Settings</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidMcpStatus" priority="0x0200" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsMcpGroup" />
+        <Strings>
+          <ButtonText>MCP Server Status</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidNavigationInEditor" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsSettingsGroup" />
+        <Strings>
+          <ButtonText>Show Contents Pane in the Editor</ButtonText>
+        </Strings>
+      </Button>
+
+      <!-- View > Other Windows -->
+      <Button guid="guidMdzipCommandSet" id="cmdidShowContentsView" priority="0x0100" type="Button">
+        <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
+        <Icon guid="ImageCatalogGuid" id="MarkdownFile" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>MDZip Contents</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidShowSearchView" priority="0x0200" type="Button">
+        <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
+        <Icon guid="ImageCatalogGuid" id="Search" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>MDZip Search</ButtonText>
+        </Strings>
+      </Button>
+
+      <!-- MDZip Contents: toolbar and right-click menu -->
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsOpen" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextOpenGroup" />
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Show in Editor</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsNewDocument" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextNewGroup" />
+        <Icon guid="ImageCatalogGuid" id="NewDocument" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>New Document...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsNewFolder" priority="0x0200" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextNewGroup" />
+        <Icon guid="ImageCatalogGuid" id="NewFolder" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>New Folder...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsAddFiles" priority="0x0300" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextNewGroup" />
+        <Icon guid="ImageCatalogGuid" id="AddItem" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Add Files...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsRename" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextEditGroup" />
+        <Icon guid="ImageCatalogGuid" id="Rename" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Rename or Move...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsDelete" priority="0x0200" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextEditGroup" />
+        <Icon guid="ImageCatalogGuid" id="Delete" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Delete</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsSetEntryPoint" priority="0x0300" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextEditGroup" />
+        <Icon guid="ImageCatalogGuid" id="StartPoint" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Make Entry Point</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsCopyPath" priority="0x0400" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextEditGroup" />
+        <Icon guid="ImageCatalogGuid" id="Copy" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Copy Path</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsExtract" priority="0x0500" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextEditGroup" />
+        <Icon guid="ImageCatalogGuid" id="Export" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Extract...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsManifest" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextArchiveGroup" />
+        <Icon guid="ImageCatalogGuid" id="JSONScript" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Edit Manifest</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsReadme" priority="0x0200" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextArchiveGroup" />
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <CommandFlag>TextChanges</CommandFlag>
+        <Strings>
+          <ButtonText>Add README.md</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsAgents" priority="0x0300" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextArchiveGroup" />
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <CommandFlag>TextChanges</CommandFlag>
+        <Strings>
+          <ButtonText>Add AGENTS.md</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsSearchArchive" priority="0x0400" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContextArchiveGroup" />
+        <Icon guid="ImageCatalogGuid" id="Search" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Search in This Archive...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidContentsCollapseAll" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ContentsToolbarGroup2" />
+        <Icon guid="ImageCatalogGuid" id="CollapseAll" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Collapse All</ButtonText>
         </Strings>
       </Button>
     </Buttons>
   </Commands>
+
+  <!-- The same commands in more places: the toolbar, and View > Other Windows. -->
+  <CommandPlacements>
+    <CommandPlacement guid="guidMdzipCommandSet" id="cmdidContentsNewDocument" priority="0x0100">
+      <Parent guid="guidMdzipCommandSet" id="ContentsToolbarGroup" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidMdzipCommandSet" id="cmdidContentsNewFolder" priority="0x0200">
+      <Parent guid="guidMdzipCommandSet" id="ContentsToolbarGroup" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidMdzipCommandSet" id="cmdidContentsAddFiles" priority="0x0300">
+      <Parent guid="guidMdzipCommandSet" id="ContentsToolbarGroup" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidMdzipCommandSet" id="cmdidContentsSearchArchive" priority="0x0050">
+      <Parent guid="guidMdzipCommandSet" id="ContentsToolbarGroup2" />
+    </CommandPlacement>
+  </CommandPlacements>
+
   <Symbols>
     <GuidSymbol name="guidMdzipPackage" value="{4e1f6b7a-2c3d-4b8e-9f0a-6d5c4b3a2e1f}" />
     <GuidSymbol name="guidMdzipCommandSet" value="{b3d6e2a1-5f47-4c8e-9a2b-7e1c0d4f6a35}">
       <IDSymbol name="MdzipToolsGroup" value="0x1020" />
+      <IDSymbol name="MdzipToolsMenu" value="0x1100" />
+      <IDSymbol name="ToolsWindowsGroup" value="0x1101" />
+      <IDSymbol name="ToolsConnectGroup" value="0x1102" />
+      <IDSymbol name="ToolsMcpGroup" value="0x1103" />
+      <IDSymbol name="ToolsSettingsGroup" value="0x1104" />
+
       <IDSymbol name="cmdidConnectCopilot" value="0x0100" />
+      <IDSymbol name="cmdidConnectClaudeCode" value="0x0101" />
+      <IDSymbol name="cmdidConnectCodex" value="0x0102" />
+      <IDSymbol name="cmdidConnectCursor" value="0x0103" />
+      <IDSymbol name="cmdidConnectCopilotCli" value="0x0104" />
+      <IDSymbol name="cmdidCopyMcpSnippet" value="0x0105" />
+      <IDSymbol name="cmdidMcpStatus" value="0x0106" />
+      <IDSymbol name="cmdidNavigationInEditor" value="0x0107" />
+
+      <IDSymbol name="cmdidContentsOpen" value="0x0200" />
+      <IDSymbol name="cmdidContentsNewDocument" value="0x0201" />
+      <IDSymbol name="cmdidContentsNewFolder" value="0x0202" />
+      <IDSymbol name="cmdidContentsAddFiles" value="0x0203" />
+      <IDSymbol name="cmdidContentsRename" value="0x0204" />
+      <IDSymbol name="cmdidContentsDelete" value="0x0205" />
+      <IDSymbol name="cmdidContentsSetEntryPoint" value="0x0206" />
+      <IDSymbol name="cmdidContentsCopyPath" value="0x0207" />
+      <IDSymbol name="cmdidContentsExtract" value="0x0208" />
+      <IDSymbol name="cmdidContentsReadme" value="0x0209" />
+      <IDSymbol name="cmdidContentsAgents" value="0x020A" />
+      <IDSymbol name="cmdidContentsManifest" value="0x020B" />
+      <IDSymbol name="cmdidContentsSearchArchive" value="0x020C" />
+      <IDSymbol name="cmdidContentsCollapseAll" value="0x020D" />
+
+      <IDSymbol name="cmdidShowContents" value="0x0300" />
+      <IDSymbol name="cmdidShowSearch" value="0x0301" />
+      <IDSymbol name="cmdidShowContentsView" value="0x0302" />
+      <IDSymbol name="cmdidShowSearchView" value="0x0303" />
+
+      <IDSymbol name="ContentsToolbar" value="0x2000" />
+      <IDSymbol name="ContentsToolbarGroup" value="0x2001" />
+      <IDSymbol name="ContentsToolbarGroup2" value="0x2002" />
+      <IDSymbol name="ContentsContextMenu" value="0x2100" />
+      <IDSymbol name="ContextOpenGroup" value="0x2101" />
+      <IDSymbol name="ContextNewGroup" value="0x2102" />
+      <IDSymbol name="ContextEditGroup" value="0x2103" />
+      <IDSymbol name="ContextArchiveGroup" value="0x2104" />
     </GuidSymbol>
   </Symbols>
 </CommandTable>

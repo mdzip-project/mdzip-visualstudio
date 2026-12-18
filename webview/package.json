@@ -6,8 +6,10 @@
     "build": "esbuild src/main.ts --bundle --outfile=../src/MDZip.VisualStudio/WebView/editor.bundle.js --format=iife --platform=browser --minify && node -e \"require('fs').copyFileSync(require.resolve('@mdzip/editor/mdz-archive.worker.js'),'../src/MDZip.VisualStudio/WebView/mdz-archive.worker.js')\" && node scripts/copy-mcp.cjs"
   },
   "dependencies": {
+    "@mdzip/core-js": "^2.3.0",
     "@mdzip/editor": "^2.7.1",
-    "@mdzip/mcp-server": "0.3.0"
+    "@mdzip/mcp-server": "0.5.1",
+    "marked": "^18.4.0"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

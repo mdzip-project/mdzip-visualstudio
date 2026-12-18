@@ -1,36 +1,42 @@
 # MDZip Editor for Visual Studio
 
-Open, edit and save [MDZip](https://mdzip.org) (`.mdz`) files in Visual Studio 2026: Markdown and its images in one file. Copilot can read, search and edit them through the MDZip MCP server, which ships with the extension.
+Open, edit and save [MDZip](https://mdzip.org) (`.mdz`) files in Visual Studio 2026: Markdown and its images in one file. Browse and manage an archive's files in the **MDZip Contents** window, search inside every archive in a solution with **MDZip Search**, and let Copilot, Claude Code, Codex or Cursor read, search and edit them through the MDZip MCP server, which ships with the extension.
 
-**Status: preview.** Tested in Visual Studio Community 2026 (18.11), including a 146 MB archive. It isn't on the Visual Studio Marketplace yet; the listing is ready in [`marketplace/`](marketplace/).
+**Status: preview.** On the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=mdzip-project.mdzip-visualstudio). 0.2.x was tested in Visual Studio Community 2026 (18.11), including a 146 MB archive.
 
 ## Features
 
 - Full editing with live preview, the same editor as the VS Code extension and MDZip Studio. Save, Save As, Save All and the save prompt on close work as for any other file.
 - Images inside the archive, and HTML such as `<img align="right">` with text wrapping.
 - Large archives: the file's bytes never pass through Visual Studio's process.
-- **Copilot (MCP):** Tools > Connect MDZip to Copilot (MCP)... adds the bundled MDZip MCP server to `%USERPROFILE%\.mcp.json`, after showing the entry and asking. In Copilot Chat, switch to Agent mode, open Tools and tick the MDZip tools.
-- An open file reloads when it changes on disk (Copilot, git, another program). With unsaved changes, it asks first.
+- **MDZip Contents** (View > Other Windows, or Tools > MDZip): the files inside the active `.mdz` as a tree, docked with Solution Explorer and opened the first time you open an archive. A click shows a file in the editor; Enter or a double-click also moves focus there. The toolbar and right-click menu add documents, folders and files (or drag files in from File Explorer), rename and move (also by dragging), delete, make the entry point, copy a path, extract to a folder (with links to open the file and its folder afterwards), edit the manifest, and add README.md or AGENTS.md. Changes are ordinary edits: the file shows as modified and Save writes them. The editor's own contents pane is hidden while this window replaces it; Tools > MDZip > Show Contents Pane in the Editor brings it back.
+- **MDZip Search** (View > Other Windows, or Tools > MDZip > Search MDZip Archives): finds text in the Markdown documents of every `.mdz` in the solution's folder (or the open folder), a folder you choose, or one archive, with match case and regular expressions. Results are listed by archive and document; a double-click opens the archive at the last heading above the match. Visual Studio's own Find in Files can't look inside archives.
+- **AI apps (MCP):** Tools > MDZip > Connect to... adds the bundled MDZip MCP server to the settings of Copilot in Visual Studio (`%USERPROFILE%\.mcp.json`), Claude Code (`~/.claude.json`), Codex (`~/.codex/config.toml`), Cursor (`~/.cursor/mcp.json`) or the GitHub Copilot app and CLI (`~/.copilot/mcp-config.json`), after showing the entry and asking. Copy MCP Server Settings puts the `mcpServers` form on the clipboard for anything else; MCP Server Status shows which apps are connected. In Copilot Chat, switch to Agent mode, open Tools and tick the MDZip tools.
+- An open file reloads when it changes on disk (an AI app, git, another program). With unsaved changes, it asks first.
 
 ## How it works
 
 - A classic in-process extension (VSSDK, .NET Framework 4.8) registers an editor for `.mdz` (`MdzipPackage.cs`, `MdzEditorFactory.cs`) and the Tools menu command (`MdzipCommands.vsct`, `McpSetup.cs`).
 - Each open file is an `MdzEditorPane`: a document window hosting WebView2, which runs [`@mdzip/editor`](https://www.npmjs.com/package/@mdzip/editor). All archive work happens there (`@mdzip/editor` and `@mdzip/core-js`); the C# side moves the file's bytes, keeps Visual Studio's dirty marker in step, and handles saving, closing and reloading. That avoids needing MDZip.Core, which targets .NET 8 and 10 and can't load inside Visual Studio.
 - The two sides talk through WebView2 messages; `webview/src/main.ts` lists them.
+- **The tool windows don't touch the file.** The archive lives in the editor page, with any unsaved edits, so MDZip Contents shows the file list the page reports (`contents`) and sends every change back to it (`act`, carried out in `webview/src/contents.ts`). `ContentsService.cs` follows which editor is active. Files to add are served to the page from disk (`FileBridge.ServeFile`): Chromium won't read files under AppData through a file handle. Extracting writes through a handle to the chosen folder.
+- **MDZip Search reads archives on disk** (`ArchiveSearch.cs`, .NET's `ZipArchive`), so an open file's unsaved edits aren't searched; the window says so. It follows the MCP server's limits: archives up to 1 GB, documents up to 64 MB however big their header claims, and at most 10 times an archive's size unpacked. Its results match the server's `mdz_search_text` (both find 165 matches for "Marlow" in books.mdz).
 - **File bytes never pass through Visual Studio's process** (`FileBridge.cs`). Archives can be hundreds of MB, and WebView2 holds a copy of anything sent through the host several times over: a 146 MB upload cost devenv about 1.2 GB. So the page reads the file from a URL the extension streams from disk, writes its edits to a scratch file in `%TEMP%\MDZip.VisualStudio` through a file handle the extension gives it, and Save copies that file over the real one.
 - **Saving from Visual Studio waits for the editor.** The page writes the scratch file 600 ms after the last change and tells Visual Studio whether it holds every edit. If it doesn't when File > Save, Save All or the close prompt runs, the extension holds that save (or the close) back, asks the page to write now, and runs it again. Ctrl+S inside the editor does the same itself.
-- **Copilot:** the MCP server is [`@mdzip/mcp-server`](https://www.npmjs.com/package/@mdzip/mcp-server), copied into the extension by the web view build. Setup copies it to `%LOCALAPPDATA%\MDZip.VisualStudio\mcp` (the extension's own folder changes with every update; the copy is refreshed when the extension loads) and runs it on Node.js 20 or later: the one on PATH, or the copy Visual Studio ships. It passes `--max-file-mb 1024`: the server's default of 100 MB refused books.mdz (146 MB), which it handles in under a second per call at about 270 MB of memory.
+- **MCP:** the server is [`@mdzip/mcp-server`](https://www.npmjs.com/package/@mdzip/mcp-server) 0.5.1, copied into the extension by the web view build (with a `VERSION` file for MCP Server Status). Setup copies it to `%LOCALAPPDATA%\MDZip.VisualStudio\mcp` (the extension's own folder changes with every update; the copy is refreshed when the extension loads) and runs it on Node.js 20 or later: the one on PATH, or the copy Visual Studio ships. It passes `--max-file-mb 1024`, the server's default since 0.5 (0.3's 100 MB refused books.mdz). Visual Studio 2026 has no documented way for an extension to offer an MCP server to Copilot itself, so Copilot gets it through `.mcp.json` like the other apps.
 
 ## Testing
 
-Two large-file tests, each capped at 6 GB so a runaway can't take the machine down:
-
-- `webview/test/harness.mjs`: the page alone in headless Chromium (Playwright) with a fake Visual Studio. Opens a file, types, presses Ctrl+S and prints the browser's memory.
-- `test/HostHarness`: the page in WebView2 with the extension's own `FileBridge.cs`, in a Windows job object with a memory limit. Opens, types, then either presses Ctrl+S (`ctrl-s`) or asks for the edits the way a save from Visual Studio's menus does (`flush`), and saves to a second file, logging the host's memory to `<out>.log`.
+- `webview/test/harness.mjs`: the page alone in headless Chromium (Playwright) with a fake Visual Studio. Opens a file, types, presses Ctrl+S and prints the browser's memory, stopping above a limit.
+- `webview/test/contents.mjs`: the page with a fake Visual Studio, driven the way MDZip Contents and MDZip Search drive it: checks the file list, then new document, rename, move a folder, entry point, add a file, README/AGENTS, delete, extract and open at a line, checking the list after each. Passes on developer-guide.mdz and books.mdz.
+- `test/HostHarness`: the page in WebView2 with the extension's own `FileBridge.cs`, in a Windows job object with a memory limit. Opens, types, then either presses Ctrl+S (`ctrl-s`) or asks for the edits the way a save from Visual Studio's menus does (`flush`), and saves to a second file, logging the host's memory to `<out>.log`. `handles` instead adds a file served from disk, extracts the archive into a real folder, saves, and checks both.
+- `test/SearchHarness`: `ArchiveSearch.cs` on its own, on a folder or one archive.
+- `test/McpHarness`: the settings edits of `McpSetup.cs` on sample text; it touches no real settings file. Run it with `dotnet run --project test/McpHarness`.
 
 ```powershell
-cd webview; $env:PLAYWRIGHT_PATH = '<some node_modules>\playwright'; node test/harness.mjs ..\..\TestFiles\books.mdz
+cd webview; $env:PLAYWRIGHT_PATH = '<some node_modules>\playwright'; node test/harness.mjs ..\..\TestFiles\books.mdz; node test/contents.mjs ..\..\TestFiles\books.mdz
 dotnet build test/HostHarness -c Release; test\HostHarness\bin\Release\net48\HostHarness.exe books.mdz out.mdz 6000 flush
+dotnet build test/SearchHarness -c Release; test\SearchHarness\bin\Release\net48\SearchHarness.exe ..\TestFiles Marlow --case
 ```
 
 With books.mdz (146 MB, 766 files): opens in about 2 seconds, the page peaks at about 2 GB, and the host stays at about 33 MB.
@@ -56,6 +62,9 @@ Then double-click `src/MDZip.VisualStudio/bin/Release/net48/MDZip.VisualStudio.v
 - Visual Studio 2026 only: the scratch-file handle needs the WebView2 version Visual Studio 2026 ships. Visual Studio 2022 may work but hasn't been tried.
 - If an editor still has unwritten edits when you exit Visual Studio and choose Save, the file is saved but Visual Studio stays open: exit again.
 - A reload after an outside change reopens the file at its first document.
+- A search result opens at the last heading above the match, not the line itself: the editor has no "go to line".
+- New Folder makes a folder that is kept only once a file is in it (most archives store no empty folders).
+- Extracting into a folder under AppData can fail: Chromium protects those folders.
 - The theme follows Visual Studio's light or dark background, not its exact colours.
 - No diff or merge views (the VS Code extension has these).
 
