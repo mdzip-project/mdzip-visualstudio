@@ -2,13 +2,20 @@
 // extension's FileBridge, opens a file, types an edit, presses Ctrl+S and
 // saves to <out> the way the extension does (FileBridge.SaveTo). The whole process tree runs in a
 // job object that is killed above the memory limit.
-// Usage: HostHarness.exe <file.mdz> <out.mdz> [limitMB=6000] [ctrl-s|flush]
+// Usage: HostHarness.exe <file.mdz> <out.mdz> [limitMB=6000] [ctrl-s|flush|handles]
 //   ctrl-s: press Ctrl+S in the page after typing (the page asks to save)
 //   flush:  right after typing, ask the page for its edits the way a save from
 //           Visual Studio's menus does, and save when it says they're current
+//   handles: what the MDZip Contents window needs from the host: add a file
+//           from disk (served by FileBridge), extract the whole archive through
+//           a writable folder handle, then save and check both on disk.
+//           HARNESS_ADD_DIR sets where the added file and the extract folder go
+//           (default %TEMP%)
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -18,7 +25,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 static class Program
 {
-    static string file, output, mode;
+    static string file, output, mode, extractDir;
     static StreamWriter log;
     static readonly Stopwatch clock = Stopwatch.StartNew();
 
@@ -67,6 +74,46 @@ static class Program
             Log("page: " + (json.Length > 200 ? json.Substring(0, 200) : json));
             if (json.Contains("\"ready\""))
                 bridge.PostWithScratchHandle("{\"type\":\"open\",\"fileName\":\"" + Path.GetFileName(file) + "\",\"colorScheme\":\"dark\"}");
+            else if (mode == "handles" && json.Contains("\"opened\""))
+            {
+                // Add Files: a real file on disk, through a read-only handle.
+                string added = Path.Combine(Environment.GetEnvironmentVariable("HARNESS_ADD_DIR") ?? Path.GetTempPath(), "mdzip-harness-added.png");
+                File.WriteAllBytes(added, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
+                Log("addFiles from a URL the bridge serves");
+                string url = bridge.ServeFile(added);
+                bridge.PostWithHandles("{\"type\":\"act\",\"id\":1,\"action\":\"addFiles\",\"dir\":\"harness\",\"files\":[{\"name\":\"mdzip-harness-added.png\",\"url\":\"" + url + "\"}]}", null);
+            }
+            else if (mode == "handles" && json.Contains("\"acted\"") && json.Contains("\"id\":1"))
+            {
+                // Extract: the whole archive into a real folder, through a writable handle.
+                extractDir = Path.Combine(Environment.GetEnvironmentVariable("HARNESS_ADD_DIR") ?? Path.GetTempPath(), "mdzip-harness-extract");
+                if (Directory.Exists(extractDir)) Directory.Delete(extractDir, true);
+                Directory.CreateDirectory(extractDir);
+                Log("extract through a folder handle");
+                bridge.PostWithHandles("{\"type\":\"act\",\"id\":2,\"action\":\"extract\",\"folders\":[\"\"]}", extractDir);
+            }
+            else if (mode == "handles" && json.Contains("\"acted\"") && json.Contains("\"id\":2"))
+            {
+                int files = Directory.GetFiles(extractDir, "*", SearchOption.AllDirectories).Length;
+                bool image = File.Exists(Path.Combine(extractDir, "harness", "mdzip-harness-added.png"));
+                Log($"extracted {files} files to disk; the added image is there: {image}");
+                if (!image || files < 2) { Log("RESULT extract failed"); Environment.Exit(7); }
+                Log("flush, then save");
+                core.PostWebMessageAsJson("{\"type\":\"flush\"}");
+            }
+            else if (mode == "handles" && json.Contains("\"written\""))
+            {
+                bridge.MarkWritten();
+                if (!json.Contains("\"current\":true")) return;
+                bridge.SaveTo(output);
+                bridge.Dispose();
+                using (ZipArchive zip = ZipFile.OpenRead(output))
+                {
+                    bool inArchive = zip.Entries.Any(z => z.FullName == "harness/mdzip-harness-added.png");
+                    Log($"RESULT saved {new FileInfo(output).Length / 1048576.0:0.0} MB; the added image is in the saved archive: {inArchive}");
+                    Environment.Exit(inArchive ? 0 : 8);
+                }
+            }
             else if (json.Contains("\"opened\""))
             {
                 await Task.Delay(3000);

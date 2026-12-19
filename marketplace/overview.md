@@ -11,12 +11,14 @@ Open, edit and save [MDZip](https://mdzip.org) (`.mdz`) files in Visual Studio 2
 - **Full editing.** Open an `.mdz` file and edit its Markdown with a live preview, the same editor as MDZip for VS Code and MDZip Studio. Save, Save As and the save prompt on close all work as they do for any other file.
 - **Images that stay with the document.** Add, replace and view the images inside the archive. HTML such as `<img align="right">` wraps text around an image.
 - **Large files.** Archives of hundreds of MB open in seconds; the file's bytes never pass through Visual Studio's own process.
-- **Copilot can work with your documents.** Tools > Connect MDZip to Copilot (MCP) adds the MDZip MCP server, shipped with the extension, to Visual Studio's MCP configuration. Copilot can then list, read, search and edit `.mdz` files, and an open file reloads when Copilot changes it.
+- **MDZip Contents window.** The files inside the open archive as a tree, docked with Solution Explorer. Click a file to show it; add documents, folders and files (or drag them in from File Explorer), rename, move, delete, extract, and set the entry point.
+- **Search inside archives.** MDZip Search finds text in the Markdown of every `.mdz` in your solution's folder, a folder you choose, or one archive, with match case and regular expressions. Visual Studio's Find in Files can't look inside archives.
+- **AI apps can work with your documents.** Tools > MDZip > Connect to... adds the MDZip MCP server, shipped with the extension, to Copilot in Visual Studio, Claude Code, Codex, Cursor or the GitHub Copilot app and CLI. They can then list, read, search and edit `.mdz` files, and an open file reloads when one of them changes it.
 - **Untouched content is kept.** Saving rewrites only what you changed; other entries and unknown manifest fields come through as they were.
 
 ## Using Copilot with .mdz files
 
-1. Choose **Tools > Connect MDZip to Copilot (MCP)...** and confirm. It adds an `MDZip` server to `%USERPROFILE%\.mcp.json` (other servers in the file are kept).
+1. Choose **Tools > MDZip > Connect to Copilot in Visual Studio (MCP)...** and confirm. It adds an `MDZip` server to `%USERPROFILE%\.mcp.json` (other servers in the file are kept).
 2. Open GitHub Copilot Chat, switch to **Agent** mode, select **Tools** and tick the MDZip tools (Visual Studio starts them turned off).
 3. Ask, for example, "Summarize C:\notes\meeting.mdz" or "Add a Next steps section to report.mdz".
 

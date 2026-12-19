@@ -26,6 +26,7 @@ namespace MDZip.VisualStudio
         private readonly CoreWebView2 core;
         private readonly Func<string> getFileName;
         private readonly string scratchPath;
+        private readonly Dictionary<string, string> served = new Dictionary<string, string>();
 
         /// <summary>True once the page has written edited bytes to the scratch file since the file was loaded.</summary>
         public bool HasEdits { get; private set; }
@@ -51,6 +52,33 @@ namespace MDZip.VisualStudio
             File.WriteAllBytes(scratchPath, new byte[0]);
             CoreWebView2FileSystemHandle handle = core.Environment.CreateWebFileSystemFileHandle(scratchPath, CoreWebView2FileSystemHandlePermission.ReadWrite);
             core.PostWebMessageAsJson(json, new List<object> { handle });
+        }
+
+        /// <summary>
+        /// A URL the page can read <paramref name="path"/> from, streamed from
+        /// disk like the archive itself (GET /add/&lt;token&gt;). Used to add
+        /// files to the archive: a file handle won't do, because Chromium
+        /// refuses to read files under AppData through one (an Outlook
+        /// attachment, say). The URL works until the editor closes.
+        /// </summary>
+        public string ServeFile(string path)
+        {
+            string token = Guid.NewGuid().ToString("N");
+            lock (served) served[token] = Path.GetFullPath(path);
+            return "https://" + FileHost + "/add/" + token;
+        }
+
+        /// <summary>
+        /// Sends a message with a writable handle to a folder to extract
+        /// into, when <paramref name="writableFolder"/> isn't null.
+        /// </summary>
+        public void PostWithHandles(string json, string writableFolder)
+        {
+            var handles = new List<object>();
+            if (writableFolder != null)
+                handles.Add(core.Environment.CreateWebFileSystemDirectoryHandle(writableFolder, CoreWebView2FileSystemHandlePermission.ReadWrite));
+            if (handles.Count == 0) core.PostWebMessageAsJson(json);
+            else core.PostWebMessageAsJson(json, handles);
         }
 
         /// <summary>The page finished writing the scratch file (it sends 'written').</summary>
@@ -85,12 +113,22 @@ namespace MDZip.VisualStudio
                 e.Response = env.CreateWebResourceResponse(null, 204, "No Content", CorsHeaders);
                 return;
             }
-            if (method == "GET" && path == "/file")
+            string servedPath = null;
+            if (method == "GET" && path.StartsWith("/add/", StringComparison.Ordinal))
+            {
+                lock (served) served.TryGetValue(path.Substring(5), out servedPath);
+                if (servedPath == null)
+                {
+                    e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", CorsHeaders);
+                    return;
+                }
+            }
+            if (method == "GET" && (path == "/file" || servedPath != null))
             {
                 try
                 {
                     // Streamed from disk, so a big archive isn't held in memory here.
-                    var stream = new FileStream(getFileName(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+                    var stream = new FileStream(servedPath ?? getFileName(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
                     e.Response = env.CreateWebResourceResponse(stream, 200, "OK", CorsHeaders + "\r\nContent-Type: application/octet-stream");
                 }
                 catch (Exception ex)

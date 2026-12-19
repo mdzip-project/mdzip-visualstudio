@@ -12,34 +12,103 @@ using TaskScheduler = System.Threading.Tasks.TaskScheduler;
 namespace MDZip.VisualStudio
 {
     /// <summary>
-    /// Registers the MDZip editor for .mdz files, and Tools > Connect MDZip to
-    /// Copilot (McpSetup.cs). Visual Studio loads this package the first time
-    /// a .mdz file is opened or the command is used.
+    /// Registers the MDZip editor for .mdz files, the MDZip Contents and MDZip
+    /// Search tool windows, and Tools > MDZip (McpSetup.cs). Visual Studio
+    /// loads this package the first time a .mdz file is opened or one of its
+    /// commands or windows is used.
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("#111", "#112", "0.2.3")]
+    [InstalledProductRegistration("#111", "#112", "0.3.0")]
     [Guid(PackageGuidString)]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideEditorFactory(typeof(MdzEditorFactory), 110, TrustLevel = __VSEDITORTRUSTLEVEL.ETL_AlwaysTrusted)]
     [ProvideEditorExtension(typeof(MdzEditorFactory), ".mdz", 50, NameResourceID = 110)]
     // LOGVIEWID_Primary (the empty GUID): the one view this editor has.
     [ProvideEditorLogicalView(typeof(MdzEditorFactory), "{00000000-0000-0000-0000-000000000000}")]
+    // Contents docks with Solution Explorer; Search with the Output window.
+    [ProvideToolWindow(typeof(ContentsToolWindow), Style = VsDockStyle.Tabbed, Window = "3ae79031-e1bc-11d0-8f78-00a0c9110057")]
+    [ProvideToolWindow(typeof(SearchToolWindow), Style = VsDockStyle.Tabbed, Window = "34e76e81-ee4a-11d0-ae2e-00a0c90fffc3")]
     public sealed class MdzipPackage : AsyncPackage
     {
         public const string PackageGuidString = "4e1f6b7a-2c3d-4b8e-9f0a-6d5c4b3a2e1f";
         // Matches MdzipCommands.vsct.
-        private static readonly Guid CommandSet = new Guid("b3d6e2a1-5f47-4c8e-9a2b-7e1c0d4f6a35");
-        private const int ConnectCopilotId = 0x0100;
+        public static readonly Guid CommandSet = new Guid("b3d6e2a1-5f47-4c8e-9a2b-7e1c0d4f6a35");
+
+        public static MdzipPackage Instance { get; private set; }
 
         protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
         {
             await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+            Instance = this;
+            ContentsService.Initialize(this);
             RegisterEditorFactory(new MdzEditorFactory(this));
             if (await GetServiceAsync(typeof(IMenuCommandService)) is OleMenuCommandService commands)
-                commands.AddCommand(new MenuCommand((s, e) => McpSetup.Run(this), new CommandID(CommandSet, ConnectCopilotId)));
-            // Off the UI thread: after an update, refresh the server copy Copilot runs.
+            {
+                AddCommand(commands, PackageIds.ConnectCopilot, () => McpSetup.Connect(this, McpSetup.CopilotVisualStudio));
+                AddCommand(commands, PackageIds.ConnectClaudeCode, () => McpSetup.Connect(this, McpSetup.ClaudeCode));
+                AddCommand(commands, PackageIds.ConnectCodex, () => McpSetup.Connect(this, McpSetup.Codex));
+                AddCommand(commands, PackageIds.ConnectCursor, () => McpSetup.Connect(this, McpSetup.Cursor));
+                AddCommand(commands, PackageIds.ConnectCopilotCli, () => McpSetup.Connect(this, McpSetup.CopilotCli));
+                AddCommand(commands, PackageIds.CopyMcpSnippet, () => McpSetup.CopySnippet(this));
+                AddCommand(commands, PackageIds.McpStatus, () => McpSetup.ShowStatus(this));
+                AddCommand(commands, PackageIds.ShowContents, () => ShowToolWindow(typeof(ContentsToolWindow)));
+                AddCommand(commands, PackageIds.ShowSearch, () => SearchToolWindow.ShowFor(this, null));
+                AddCommand(commands, PackageIds.ShowContentsView, () => ShowToolWindow(typeof(ContentsToolWindow)));
+                AddCommand(commands, PackageIds.ShowSearchView, () => SearchToolWindow.ShowFor(this, null));
+
+                var navigation = new OleMenuCommand((s, e) =>
+                {
+                    ThreadHelper.ThrowIfNotOnUIThread();
+                    ContentsService.Instance.NavigationInEditor = !ContentsService.Instance.NavigationInEditor;
+                }, new CommandID(CommandSet, PackageIds.NavigationInEditor));
+                navigation.BeforeQueryStatus += (s, e) => navigation.Checked = ContentsService.Instance?.NavigationInEditor == true;
+                commands.AddCommand(navigation);
+
+                ContentsCommands.Register(this, commands);
+            }
+            // Off the UI thread: after an update, refresh the server copy the AI apps run.
             await TaskScheduler.Default;
             McpSetup.RefreshInstalledServer();
+        }
+
+        private void AddCommand(OleMenuCommandService commands, int id, Action run) =>
+            commands.AddCommand(new MenuCommand((s, e) => { ThreadHelper.ThrowIfNotOnUIThread(); run(); }, new CommandID(CommandSet, id)));
+
+        /// <summary>Starts async work from a command, and says so if it fails (it would be lost otherwise).</summary>
+        public void RunReported(string what, Func<Task> work)
+        {
+            _ = JoinableTaskFactory.RunAsync(async () =>
+            {
+                try { await work(); }
+                catch (OperationCanceledException) { }
+                catch (Exception ex)
+                {
+                    await JoinableTaskFactory.SwitchToMainThreadAsync();
+                    ActivityLog.TryLogError("MDZip", "Couldn't " + what + ": " + ex);
+                    VsShellUtilities.ShowMessageBox(this, "Couldn't " + what + ": " + ex.Message, "MDZip", OLEMSGICON.OLEMSGICON_WARNING, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
+                }
+            });
+        }
+
+        private void ShowToolWindow(Type type)
+        {
+            RunReported("open the window", async () =>
+            {
+                await JoinableTaskFactory.SwitchToMainThreadAsync();
+                ToolWindowPane window = await FindToolWindowAsync(type, 0, true, DisposalToken);
+                if (window?.Frame is IVsWindowFrame frame) ErrorHandler.ThrowOnFailure(frame.Show());
+            });
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                ThreadHelper.ThrowIfNotOnUIThread();
+                ContentsService.Instance?.Dispose();
+                if (Instance == this) Instance = null;
+            }
+            base.Dispose(disposing);
         }
     }
 }

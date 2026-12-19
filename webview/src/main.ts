@@ -15,6 +15,8 @@
 //   { type: 'flush' }                          write the scratch file now (a save from Visual Studio is waiting)
 //   { type: 'persisted' }                      the file was saved: clear dirty
 //   { type: 'colorScheme', colorScheme }       Visual Studio's theme changed
+//   { type: 'navigation', visible }            show or hide the editor's own contents pane
+//   { type: 'act', id, action, ... } + handles a Contents or Search tool window action (contents.ts)
 // Messages to Visual Studio (chrome.webview.postMessage):
 //   { type: 'ready' }                          the page is loaded; send 'open'
 //   { type: 'opened' }                         the file is shown
@@ -22,8 +24,11 @@
 //   { type: 'stale' }                          an edit isn't in the scratch file yet
 //   { type: 'written', current }               the scratch file was written; current: it has every edit
 //   { type: 'save' }                           Ctrl+S: the scratch file was just written; save it
+//   { type: 'contents', files, folders, entryPoint, currentPath, readOnly }  the file list changed (contents.ts)
+//   { type: 'acted', id, message? }            an 'act' finished
 //   { type: 'error', message }
-import { MdzipWorkspaceView } from '@mdzip/editor';
+import { MdzipWorkspaceView, type MdzipWorkspaceSnapshot } from '@mdzip/editor';
+import { contentsMessage, runAction, type ActMessage } from './contents';
 
 interface HostBridge {
   postMessage(message: unknown): void;
@@ -70,6 +75,26 @@ let acceptChanges = false;
 let changeSeq = 0;
 let stale = false;
 let pendingSeq = 0;
+// The editor's latest state, for the Contents tool window and its actions.
+let snapshot: MdzipWorkspaceSnapshot | null = null;
+let contentsTimer: number | undefined;
+let lastContents = '';
+// The editor's own contents pane: hidden while the Contents tool window replaces it.
+let navigationVisible = false;
+
+function scheduleContents(next: MdzipWorkspaceSnapshot): void {
+  snapshot = next;
+  window.clearTimeout(contentsTimer);
+  contentsTimer = window.setTimeout(() => {
+    if (!snapshot) return;
+    const message = contentsMessage(snapshot);
+    const json = JSON.stringify(message);
+    // Typing changes the snapshot all the time; the list only now and then.
+    if (json === lastContents) return;
+    lastContents = json;
+    post(message as unknown as Record<string, unknown>);
+  }, 120);
+}
 
 function markEdited(): void {
   if (!acceptChanges) return;
@@ -117,6 +142,7 @@ function scheduleWrite(bytes: Uint8Array): void {
 
 async function open(fileName: string, colorScheme: 'light' | 'dark', handle: FileSystemFileHandle | null): Promise<void> {
   acceptChanges = false;
+  lastContents = '';
   stale = false;
   scratch = handle;
   window.clearTimeout(writeTimer);
@@ -127,18 +153,21 @@ async function open(fileName: string, colorScheme: 'light' | 'dark', handle: Fil
 
   view?.destroy();
   view = new MdzipWorkspaceView(root, {
-    controls: { preset: 'hosted-editor', search: true },
+    controls: { preset: 'hosted-editor', search: true, navigation: navigationVisible },
     initialColorScheme: colorScheme,
     // Edits count in onChanged and the input events below, not here: this
     // fires after onChanged for the same edit and would make that write look stale.
     onDirtyChanged: (snapshot) => post({ type: 'dirty', dirty: snapshot.dirty }),
     onChanged: (changed) => scheduleWrite(changed),
     onFailed: (error: unknown) => post({ type: 'error', message: errorText(error) }),
+    onSnapshotChanged: (next) => scheduleContents(next),
+    onSelectionChanged: (next) => scheduleContents(next),
   });
   await view.open(bytes, { mode: 'editable', fileName, worker: createWorker() });
   document.getElementById('mdzip-loading')?.remove();
   acceptChanges = true;
   post({ type: 'opened' });
+  if (snapshot) scheduleContents(snapshot);
 }
 
 // Commit pending editor text and write the scratch file. Resolves false if
@@ -186,10 +215,22 @@ async function flushForHost(): Promise<void> {
 // Edits the editor hasn't reported yet (typing it commits a moment later).
 for (const type of ['beforeinput', 'paste', 'cut', 'drop']) document.addEventListener(type, markEdited, true);
 
+async function act(message: ActMessage & { id?: number }, handles: unknown[]): Promise<void> {
+  try {
+    if (!view || !snapshot) throw new Error('The file is still opening.');
+    const text = await runAction(view, snapshot, message, handles);
+    post({ type: 'acted', id: message.id, message: text });
+  } catch (error) {
+    post({ type: 'acted', id: message.id });
+    post({ type: 'error', message: errorText(error) });
+  }
+}
+
 host?.addEventListener('message', (event) => {
-  const message = event.data as { type?: string; fileName?: string; colorScheme?: 'light' | 'dark' };
+  const message = event.data as { type?: string; fileName?: string; colorScheme?: 'light' | 'dark'; visible?: boolean; navigation?: boolean };
   switch (message.type) {
     case 'open':
+      if (typeof message.navigation === 'boolean') navigationVisible = message.navigation;
       void open(message.fileName ?? 'document.mdz', message.colorScheme ?? 'dark', (event.additionalObjects?.[0] as FileSystemFileHandle | undefined) ?? null).catch((error) =>
         post({ type: 'error', message: 'Could not open the file: ' + errorText(error) }),
       );
@@ -202,6 +243,13 @@ host?.addEventListener('message', (event) => {
       break;
     case 'colorScheme':
       if (message.colorScheme) view?.setColorScheme(message.colorScheme);
+      break;
+    case 'navigation':
+      navigationVisible = message.visible === true;
+      view?.setControls({ preset: 'hosted-editor', search: true, navigation: navigationVisible });
+      break;
+    case 'act':
+      void act(event.data as ActMessage & { id?: number }, event.additionalObjects ?? []);
       break;
   }
 });

@@ -57,6 +57,21 @@ namespace MDZip.VisualStudio
         // event that leaves it there is our own write, not someone else's.
         private DateTime knownWriteTime;
 
+        // The Contents and Search tool windows (ContentsService.cs): the page's
+        // latest file list, and actions waiting for the file to finish opening.
+        private bool pageOpened;
+        private int nextActId;
+        private readonly System.Collections.Generic.List<Action> afterOpen = new System.Collections.Generic.List<Action>();
+
+        /// <summary>The page's latest 'contents' message (the archive's file list), or null before the first.</summary>
+        public JObject Contents { get; private set; }
+
+        /// <summary>Unsaved changes.</summary>
+        public bool IsDirty => dirty;
+
+        /// <summary>The file this editor has open.</summary>
+        public string FilePath => fileName;
+
         public MdzEditorPane(MdzipPackage package) : base(package)
         {
             this.package = package;
@@ -67,6 +82,7 @@ namespace MDZip.VisualStudio
         {
             base.Initialize();
             VSColorTheme.ThemeChanged += OnThemeChanged;
+            ContentsService.Instance?.Register(this);
             _ = package.JoinableTaskFactory.RunAsync(InitWebViewAsync);
         }
 
@@ -116,6 +132,24 @@ namespace MDZip.VisualStudio
 
             switch ((string)message["type"])
             {
+                case "opened":
+                    pageOpened = true;
+                    RunAfterOpen();
+                    break;
+                case "contents":
+                    Contents = message;
+                    ContentsService.Instance?.OnPaneContents(this);
+                    break;
+                case "acted":
+                    string note = (string)message["message"];
+                    int acted = (int?)message["id"] ?? 0;
+                    bool handled = whenActed.TryGetValue(acted, out Action<string> done);
+                    whenActed.Remove(acted);
+                    // No note means it failed (an 'error' says why) or there's nothing to say.
+                    if (string.IsNullOrEmpty(note)) break;
+                    if (handled) done(note);
+                    else VsShellUtilities.ShowMessageBox(package, note, "MDZip", OLEMSGICON.OLEMSGICON_INFO, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
+                    break;
                 case "ready":
                     pageReady = true;
                     HookFrame();
@@ -147,7 +181,7 @@ namespace MDZip.VisualStudio
         private void Post(JObject message)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            webView?.CoreWebView2?.PostWebMessageAsJson(message.ToString(Formatting.None));
+            webView?.CoreWebView2?.PostWebMessageAsJson(JsonConvert.SerializeObject(message));
         }
 
         private void SendOpen()
@@ -160,11 +194,66 @@ namespace MDZip.VisualStudio
                 ["type"] = "open",
                 ["fileName"] = Path.GetFileName(fileName),
                 ["colorScheme"] = CurrentColorScheme(),
+                ["navigation"] = ContentsService.Instance?.NavigationInEditor ?? true,
             };
+            pageOpened = false;
             scratchCurrent = true;
             CancelFlush();
-            try { bridge?.PostWithScratchHandle(message.ToString(Formatting.None)); }
+            try { bridge?.PostWithScratchHandle(JsonConvert.SerializeObject(message)); }
             catch (Exception ex) { ShowError("The MDZip editor couldn't open " + fileName + ": " + ex.Message); }
+        }
+
+        /// <summary>
+        /// Asks the page to carry out a Contents or Search action (see
+        /// webview/src/contents.ts): files to add go as URLs it reads them
+        /// from, and a folder to extract into as a writable handle. Waits for
+        /// the file to finish opening. <paramref name="done"/> gets the page's
+        /// note when it worked, instead of a message box.
+        /// </summary>
+        public void Act(JObject action, System.Collections.Generic.IEnumerable<string> addFiles = null, string extractFolder = null, Action<string> done = null)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            action["type"] = "act";
+            action["id"] = ++nextActId;
+            if (done != null) whenActed[nextActId] = done;
+            void send()
+            {
+                ThreadHelper.ThrowIfNotOnUIThread();
+                try
+                {
+                    if (bridge == null) return;
+                    if (addFiles != null)
+                        action["files"] = new JArray(System.Linq.Enumerable.Select(addFiles, f => new JObject { ["name"] = Path.GetFileName(f), ["url"] = bridge.ServeFile(f) }));
+                    bridge.PostWithHandles(JsonConvert.SerializeObject(action), extractFolder);
+                }
+                catch (Exception ex) { ShowError("The MDZip editor couldn't do that: " + ex.Message); }
+            }
+            if (pageOpened) send();
+            else afterOpen.Add(send);
+        }
+
+        private readonly System.Collections.Generic.Dictionary<int, Action<string>> whenActed = new System.Collections.Generic.Dictionary<int, Action<string>>();
+
+        private void RunAfterOpen()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var waiting = afterOpen.ToArray();
+            afterOpen.Clear();
+            foreach (Action action in waiting) action();
+        }
+
+        /// <summary>Brings this editor's tab to the front.</summary>
+        public void Activate()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (GetService(typeof(SVsWindowFrame)) is IVsWindowFrame frame) frame.Show();
+        }
+
+        /// <summary>Shows or hides the editor's own contents pane.</summary>
+        public void SetNavigationVisible(bool visible)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            Post(new JObject { ["type"] = "navigation", ["visible"] = visible });
         }
 
         private void OnThemeChanged(ThemeChangedEventArgs e)
@@ -323,6 +412,7 @@ namespace MDZip.VisualStudio
             {
                 fileName = target;
                 dirty = false;
+                ContentsService.Instance?.OnPaneContents(this);
                 Post(new JObject { ["type"] = "persisted" });
             }
             return VSConstants.S_OK;
@@ -397,6 +487,7 @@ namespace MDZip.VisualStudio
             ThreadHelper.ThrowIfNotOnUIThread();
             fileName = pszMkDocumentNew;
             WatchFile();
+            ContentsService.Instance?.OnPaneContents(this);
             return VSConstants.S_OK;
         }
 
@@ -495,6 +586,8 @@ namespace MDZip.VisualStudio
             if (disposing)
             {
                 VSColorTheme.ThemeChanged -= OnThemeChanged;
+                ContentsService.Instance?.Unregister(this);
+                afterOpen.Clear();
                 UnwatchFile();
                 flushTimer?.Stop();
                 reloadTimer?.Stop();
