@@ -232,7 +232,7 @@ namespace MDZip.VisualStudio
             return folder != null;
         }
 
-        private static string SolutionFolder()
+        internal static string SolutionFolder()
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             // Also the folder itself when Visual Studio has a folder open instead of a solution.

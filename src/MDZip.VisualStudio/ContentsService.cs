@@ -22,6 +22,7 @@ namespace MDZip.VisualStudio
 
         private const string SettingsCollection = "MDZip";
         private const string NavigationSetting = "NavigationPaneInEditor";
+        private const string CompareRenderedSetting = "CompareRendered";
 
         private readonly MdzipPackage package;
         private readonly List<MdzEditorPane> panes = new List<MdzEditorPane>();
@@ -62,23 +63,37 @@ namespace MDZip.VisualStudio
         /// </summary>
         public bool NavigationInEditor
         {
-            get
-            {
-                try { return settings != null && settings.CollectionExists(SettingsCollection) && settings.GetBoolean(SettingsCollection, NavigationSetting, false); }
-                catch (Exception) { return false; }
-            }
+            get => GetSetting(NavigationSetting);
             set
             {
                 ThreadHelper.ThrowIfNotOnUIThread();
-                try
-                {
-                    if (settings == null) return;
-                    if (!settings.CollectionExists(SettingsCollection)) settings.CreateCollection(SettingsCollection);
-                    settings.SetBoolean(SettingsCollection, NavigationSetting, value);
-                }
-                catch (Exception) { }
+                SetSetting(NavigationSetting, value);
                 foreach (MdzEditorPane pane in panes) pane.SetNavigationVisible(value);
             }
+        }
+
+        /// <summary>Comparisons open rendered rather than as source: the last choice made in one.</summary>
+        public bool CompareRendered
+        {
+            get => GetSetting(CompareRenderedSetting);
+            set => SetSetting(CompareRenderedSetting, value);
+        }
+
+        private bool GetSetting(string name)
+        {
+            try { return settings != null && settings.CollectionExists(SettingsCollection) && settings.GetBoolean(SettingsCollection, name, false); }
+            catch (Exception) { return false; }
+        }
+
+        private void SetSetting(string name, bool value)
+        {
+            try
+            {
+                if (settings == null) return;
+                if (!settings.CollectionExists(SettingsCollection)) settings.CreateCollection(SettingsCollection);
+                settings.SetBoolean(SettingsCollection, name, value);
+            }
+            catch (Exception) { }
         }
 
         public IReadOnlyList<MdzEditorPane> Panes => panes;

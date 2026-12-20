@@ -45,6 +45,17 @@ namespace MDZip.VisualStudio
         public const int ShowContentsView = 0x0302;
         public const int ShowSearchView = 0x0303;
 
+        // Compare and merge (CompareCommands.cs)
+        public const int CompareWithGit = 0x0400;
+        public const int CompareWithFile = 0x0401;
+        public const int ResolveMerge = 0x0402;
+        public const int MergeAgain = 0x0403;
+        public const int SetUpMergeDriver = 0x0404;
+        public const int TabCompareWithGit = 0x0410;
+        public const int TabResolveMerge = 0x0411;
+        public const int ItemCompareWithGit = 0x0420;
+        public const int ItemResolveMerge = 0x0421;
+
         public const int ContentsToolbar = 0x2000;
         public const int ContentsContextMenu = 0x2100;
     }

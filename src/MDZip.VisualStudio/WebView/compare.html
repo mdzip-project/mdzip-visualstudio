@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none';
+                 img-src data: blob: https://mdzip.vs;
+                 style-src https://mdzip.vs 'unsafe-inline';
+                 script-src https://mdzip.vs;
+                 connect-src https://mdzip-file.vs;">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MDZip Compare</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex; flex-direction: column; overflow: hidden;
+      background: var(--mdzip-background-color, #1e1e1e); color: var(--mdzip-foreground-color, #ddd);
+      font: 13px "Segoe UI", sans-serif;
+    }
+    #notice {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px;
+      border-bottom: 1px solid var(--mdzip-border-color, #444);
+    }
+    #notice span { flex: 1 1 320px; }
+    #notice button {
+      font: inherit; padding: 4px 10px; cursor: pointer; color: inherit;
+      background: var(--mdzip-hover-background-color, #333); border: 1px solid var(--mdzip-border-color, #555); border-radius: 3px;
+    }
+    #notice button:hover, #notice button:focus-visible { border-color: var(--mdzip-accent-color, #0969da); }
+    #loading { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--mdzip-muted-foreground-color, #9a9a9e); }
+    #root { flex: 1; min-height: 0; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="notice" role="status" hidden></div>
+  <div id="loading">Loading…</div>
+  <main id="root" hidden></main>
+  <script src="compare.bundle.js"></script>
+</body>
+</html>

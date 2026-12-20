@@ -86,16 +86,14 @@ namespace MDZip.VisualStudio
             _ = package.JoinableTaskFactory.RunAsync(InitWebViewAsync);
         }
 
+        private bool disposed;
+
         private async System.Threading.Tasks.Task InitWebViewAsync()
         {
             await package.JoinableTaskFactory.SwitchToMainThreadAsync();
             try
             {
-                webView = new WebView2();
-                root.Children.Add(webView);
-                string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MDZip.VisualStudio", "WebView2");
-                CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData);
-                await webView.EnsureCoreWebView2Async(environment);
+                if (!await WebViewStarter.StartAsync(root, view => webView = view, () => disposed)) return;
 
                 CoreWebView2 core = webView.CoreWebView2;
                 string webDir = Path.Combine(Path.GetDirectoryName(typeof(MdzEditorPane).Assembly.Location), "WebView");
@@ -135,6 +133,7 @@ namespace MDZip.VisualStudio
                 case "opened":
                     pageOpened = true;
                     RunAfterOpen();
+                    CheckConflicts();
                     break;
                 case "contents":
                     Contents = message;
@@ -262,7 +261,7 @@ namespace MDZip.VisualStudio
             Post(new JObject { ["type"] = "colorScheme", ["colorScheme"] = CurrentColorScheme() });
         }
 
-        private static string CurrentColorScheme()
+        internal static string CurrentColorScheme()
         {
             System.Drawing.Color c = VSColorTheme.GetThemedColor(EnvironmentColors.ToolWindowBackgroundColorKey);
             return (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) < 128 ? "dark" : "light";
@@ -276,6 +275,45 @@ namespace MDZip.VisualStudio
             dirty = value;
             if (docCookie != 0 && GetService(typeof(SVsUIShell)) is IVsUIShell shell)
                 shell.UpdateDocDataIsDirtyFeedback(docCookie, dirty ? 1 : 0);
+        }
+
+        // Run by the save SaveThen asked for.
+        private Action afterSave;
+
+        /// <summary>Saves the file, then runs <paramref name="action"/>; not if the save fails or is cancelled.</summary>
+        public void SaveThen(Action action)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            afterSave = action;
+            SaveThroughShell(VSSAVEFLAGS.VSSAVE_Save);
+            // Still to come only if the page is being asked for its last edits first.
+            if (flushTimer == null || !flushTimer.IsEnabled) afterSave = null;
+        }
+
+        private ConflictNotice conflictNotice;
+
+        /// <summary>Shows "has merge conflicts" across the top while Git lists the file as unmerged.</summary>
+        public void CheckConflicts()
+        {
+            string path = fileName;
+            if (path == null || !GitFile.MayBeInRepository(path)) return;
+            _ = package.JoinableTaskFactory.RunAsync(async () =>
+            {
+                bool conflicted;
+                try { conflicted = (await new GitFile(path).GetStagesAsync()).Count > 0; }
+                catch (Exception ex) when (ex is GitException || ex is System.ComponentModel.Win32Exception || ex is IOException) { return; }
+                await package.JoinableTaskFactory.SwitchToMainThreadAsync();
+                if (webView == null || path != fileName) return;
+                if (!conflicted)
+                {
+                    conflictNotice?.Close();
+                    conflictNotice = null;
+                }
+                else if (conflictNotice?.IsOpen != true && GetService(typeof(SVsWindowFrame)) is IVsWindowFrame frame)
+                {
+                    conflictNotice = ConflictNotice.Show(frame, path);
+                }
+            });
         }
 
         private int SaveThroughShell(VSSAVEFLAGS flags)
@@ -310,6 +348,7 @@ namespace MDZip.VisualStudio
             flushTimer?.Stop();
             saveAfterFlush = null;
             closeAfterFlush = false;
+            afterSave = null;
         }
 
         private void FinishFlush(bool current)
@@ -318,9 +357,12 @@ namespace MDZip.VisualStudio
             if (flushTimer == null || !flushTimer.IsEnabled) return;
             VSSAVEFLAGS? save = saveAfterFlush;
             bool close = closeAfterFlush;
+            Action next = afterSave;
             CancelFlush();
             if (!current) return; // The page reported why.
+            afterSave = next;
             if (save.HasValue) SaveThroughShell(save.Value);
+            afterSave = null;
             if (close && GetService(typeof(SVsWindowFrame)) is IVsWindowFrame frame)
                 frame.CloseFrame((uint)__FRAMECLOSE.FRAMECLOSE_PromptSave);
         }
@@ -340,7 +382,7 @@ namespace MDZip.VisualStudio
             VsShellUtilities.ShowMessageBox(package, text, "MDZip", OLEMSGICON.OLEMSGICON_WARNING, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
         }
 
-        private static void OpenExternal(string uri)
+        internal static void OpenExternal(string uri)
         {
             if (Uri.TryCreate(uri, UriKind.Absolute, out Uri parsed) && (parsed.Scheme == Uri.UriSchemeHttps || parsed.Scheme == Uri.UriSchemeHttp))
                 Process.Start(new ProcessStartInfo(parsed.AbsoluteUri) { UseShellExecute = true });
@@ -414,6 +456,9 @@ namespace MDZip.VisualStudio
                 dirty = false;
                 ContentsService.Instance?.OnPaneContents(this);
                 Post(new JObject { ["type"] = "persisted" });
+                Action next = afterSave;
+                afterSave = null;
+                next?.Invoke();
             }
             return VSConstants.S_OK;
         }
@@ -585,6 +630,7 @@ namespace MDZip.VisualStudio
             ThreadHelper.ThrowIfNotOnUIThread();
             if (disposing)
             {
+                disposed = true;
                 VSColorTheme.ThemeChanged -= OnThemeChanged;
                 ContentsService.Instance?.Unregister(this);
                 afterOpen.Clear();

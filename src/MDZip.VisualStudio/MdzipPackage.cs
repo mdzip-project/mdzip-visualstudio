@@ -18,7 +18,7 @@ namespace MDZip.VisualStudio
     /// commands or windows is used.
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("#111", "#112", "0.3.0")]
+    [InstalledProductRegistration("#111", "#112", "0.4.0")]
     [Guid(PackageGuidString)]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideEditorFactory(typeof(MdzEditorFactory), 110, TrustLevel = __VSEDITORTRUSTLEVEL.ETL_AlwaysTrusted)]
@@ -28,6 +28,10 @@ namespace MDZip.VisualStudio
     // Contents docks with Solution Explorer; Search with the Output window.
     [ProvideToolWindow(typeof(ContentsToolWindow), Style = VsDockStyle.Tabbed, Window = "3ae79031-e1bc-11d0-8f78-00a0c9110057")]
     [ProvideToolWindow(typeof(SearchToolWindow), Style = VsDockStyle.Tabbed, Window = "34e76e81-ee4a-11d0-ae2e-00a0c90fffc3")]
+    // Comparisons and merges open as document tabs, and aren't reopened with the next session.
+    [ProvideToolWindow(typeof(ComparePane), Style = VsDockStyle.MDI, MultiInstances = true, Transient = true)]
+    // Solution Explorer's commands show for an .mdz even before this package has loaded (VisibilityConstraints in the .vsct).
+    [ProvideUIContextRule("e2b7c9f4-6d13-4a58-b0e7-9c3d5f1a8b46", "MDZip file selected", "Mdz", new[] { "Mdz" }, new[] { "HierSingleSelectionName:.mdz$" })]
     public sealed class MdzipPackage : AsyncPackage
     {
         public const string PackageGuidString = "4e1f6b7a-2c3d-4b8e-9f0a-6d5c4b3a2e1f";
@@ -65,6 +69,7 @@ namespace MDZip.VisualStudio
                 commands.AddCommand(navigation);
 
                 ContentsCommands.Register(this, commands);
+                CompareCommands.Register(this, commands);
             }
             // Off the UI thread: after an update, refresh the server copy the AI apps run.
             await TaskScheduler.Default;

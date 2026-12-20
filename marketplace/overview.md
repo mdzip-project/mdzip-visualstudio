@@ -13,6 +13,8 @@ Open, edit and save [MDZip](https://mdzip.org) (`.mdz`) files in Visual Studio 2
 - **Large files.** Archives of hundreds of MB open in seconds; the file's bytes never pass through Visual Studio's own process.
 - **MDZip Contents window.** The files inside the open archive as a tree, docked with Solution Explorer. Click a file to show it; add documents, folders and files (or drag them in from File Explorer), rename, move, delete, extract, and set the entry point.
 - **Search inside archives.** MDZip Search finds text in the Markdown of every `.mdz` in your solution's folder, a folder you choose, or one archive, with match case and regular expressions. Visual Studio's Find in Files can't look inside archives.
+- **Compare versions.** See an archive beside its last committed version, or beside another archive, file by file, as source or rendered.
+- **Resolve merge conflicts.** When a Git merge leaves conflicts in an `.mdz`, resolve them document by document, with both sides over an editable result. Merging inside an archive uses the `mdz merge` driver from the [MDZip CLI](https://github.com/mdzip-project/mdzip-cli); Tools > MDZip > Set Up the Git Merge Driver turns it on.
 - **AI apps can work with your documents.** Tools > MDZip > Connect to... adds the MDZip MCP server, shipped with the extension, to Copilot in Visual Studio, Claude Code, Codex, Cursor or the GitHub Copilot app and CLI. They can then list, read, search and edit `.mdz` files, and an open file reloads when one of them changes it.
 - **Untouched content is kept.** Saving rewrites only what you changed; other entries and unknown manifest fields come through as they were.
 

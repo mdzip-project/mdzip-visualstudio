@@ -66,6 +66,18 @@
       <Group guid="guidMdzipCommandSet" id="ContextArchiveGroup" priority="0x0400">
         <Parent guid="guidMdzipCommandSet" id="ContentsContextMenu" />
       </Group>
+      <Group guid="guidMdzipCommandSet" id="ToolsCompareGroup" priority="0x0150">
+        <Parent guid="guidMdzipCommandSet" id="MdzipToolsMenu" />
+      </Group>
+      <Group guid="guidMdzipCommandSet" id="ContextCompareGroup" priority="0x0350">
+        <Parent guid="guidMdzipCommandSet" id="ContentsContextMenu" />
+      </Group>
+      <Group guid="guidMdzipCommandSet" id="TabCompareGroup" priority="0x0600">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_EZDOCWINTAB" />
+      </Group>
+      <Group guid="guidMdzipCommandSet" id="ItemCompareGroup" priority="0x0600">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_ITEMNODE" />
+      </Group>
     </Groups>
 
     <Buttons>
@@ -276,6 +288,82 @@
           <ButtonText>Collapse All</ButtonText>
         </Strings>
       </Button>
+
+      <!-- Compare and merge: Tools > MDZip, an editor tab, Solution Explorer -->
+      <Button guid="guidMdzipCommandSet" id="cmdidCompareWithGit" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsCompareGroup" />
+        <Icon guid="ImageCatalogGuid" id="CompareFiles" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>Compare with Last Commit</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidCompareWithFile" priority="0x0200" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsCompareGroup" />
+        <Strings>
+          <ButtonText>Compare with Another Archive...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidResolveMerge" priority="0x0300" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsCompareGroup" />
+        <Icon guid="ImageCatalogGuid" id="Merge" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>Resolve Merge Conflicts</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidMergeAgain" priority="0x0400" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsCompareGroup" />
+        <Strings>
+          <ButtonText>Merge Again (Undo Conflict Resolutions)...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidSetUpMergeDriver" priority="0x0500" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ToolsCompareGroup" />
+        <Strings>
+          <ButtonText>Set Up the Git Merge Driver...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidTabCompareWithGit" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="TabCompareGroup" />
+        <Icon guid="ImageCatalogGuid" id="CompareFiles" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultInvisible</CommandFlag>
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <Strings>
+          <ButtonText>Compare MDZip with Last Commit</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidTabResolveMerge" priority="0x0200" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="TabCompareGroup" />
+        <Icon guid="ImageCatalogGuid" id="Merge" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultInvisible</CommandFlag>
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <Strings>
+          <ButtonText>Resolve MDZip Merge Conflicts</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidItemCompareWithGit" priority="0x0100" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ItemCompareGroup" />
+        <Icon guid="ImageCatalogGuid" id="CompareFiles" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultInvisible</CommandFlag>
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <Strings>
+          <ButtonText>Compare MDZip with Last Commit</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidMdzipCommandSet" id="cmdidItemResolveMerge" priority="0x0200" type="Button">
+        <Parent guid="guidMdzipCommandSet" id="ItemCompareGroup" />
+        <Icon guid="ImageCatalogGuid" id="Merge" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>DefaultInvisible</CommandFlag>
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <Strings>
+          <ButtonText>Resolve MDZip Merge Conflicts</ButtonText>
+        </Strings>
+      </Button>
     </Buttons>
   </Commands>
 
@@ -293,11 +381,40 @@
     <CommandPlacement guid="guidMdzipCommandSet" id="cmdidContentsSearchArchive" priority="0x0050">
       <Parent guid="guidMdzipCommandSet" id="ContentsToolbarGroup2" />
     </CommandPlacement>
+    <CommandPlacement guid="guidMdzipCommandSet" id="cmdidCompareWithGit" priority="0x0100">
+      <Parent guid="guidMdzipCommandSet" id="ContextCompareGroup" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidMdzipCommandSet" id="cmdidCompareWithFile" priority="0x0200">
+      <Parent guid="guidMdzipCommandSet" id="ContextCompareGroup" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidMdzipCommandSet" id="cmdidResolveMerge" priority="0x0300">
+      <Parent guid="guidMdzipCommandSet" id="ContextCompareGroup" />
+    </CommandPlacement>
   </CommandPlacements>
+
+  <VisibilityConstraints>
+    <VisibilityItem guid="guidMdzipCommandSet" id="cmdidItemCompareWithGit" context="uiContextMdzSelected" />
+    <VisibilityItem guid="guidMdzipCommandSet" id="cmdidItemResolveMerge" context="uiContextMdzSelected" />
+  </VisibilityConstraints>
 
   <Symbols>
     <GuidSymbol name="guidMdzipPackage" value="{4e1f6b7a-2c3d-4b8e-9f0a-6d5c4b3a2e1f}" />
+    <!-- ProvideUIContextRule in MdzipPackage.cs -->
+    <GuidSymbol name="uiContextMdzSelected" value="{e2b7c9f4-6d13-4a58-b0e7-9c3d5f1a8b46}" />
     <GuidSymbol name="guidMdzipCommandSet" value="{b3d6e2a1-5f47-4c8e-9a2b-7e1c0d4f6a35}">
+      <IDSymbol name="cmdidCompareWithGit" value="0x0400" />
+      <IDSymbol name="cmdidCompareWithFile" value="0x0401" />
+      <IDSymbol name="cmdidResolveMerge" value="0x0402" />
+      <IDSymbol name="cmdidMergeAgain" value="0x0403" />
+      <IDSymbol name="cmdidSetUpMergeDriver" value="0x0404" />
+      <IDSymbol name="cmdidTabCompareWithGit" value="0x0410" />
+      <IDSymbol name="cmdidTabResolveMerge" value="0x0411" />
+      <IDSymbol name="cmdidItemCompareWithGit" value="0x0420" />
+      <IDSymbol name="cmdidItemResolveMerge" value="0x0421" />
+      <IDSymbol name="ToolsCompareGroup" value="0x1150" />
+      <IDSymbol name="ContextCompareGroup" value="0x1151" />
+      <IDSymbol name="TabCompareGroup" value="0x1152" />
+      <IDSymbol name="ItemCompareGroup" value="0x1153" />
       <IDSymbol name="MdzipToolsGroup" value="0x1020" />
       <IDSymbol name="MdzipToolsMenu" value="0x1100" />
       <IDSymbol name="ToolsWindowsGroup" value="0x1101" />
