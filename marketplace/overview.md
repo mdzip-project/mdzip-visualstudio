@@ -4,7 +4,7 @@ Open, edit and save [MDZip](https://mdzip.org) (`.mdz`) files in Visual Studio 2
 
 **Preview.** This is an early release. Please report problems on [GitHub](https://github.com/mdzip-project/mdzip-visualstudio/issues).
 
-![The MDZip editor in Visual Studio](https://raw.githubusercontent.com/mdzip-project/mdzip-visualstudio/main/marketplace/screenshot.jpg)
+![The MDZip editor in Visual Studio: Markdown source, live preview, and the MDZip Contents window](https://raw.githubusercontent.com/mdzip-project/mdzip-visualstudio/main/marketplace/screenshot.jpg)
 
 ## Features
 
@@ -17,6 +17,16 @@ Open, edit and save [MDZip](https://mdzip.org) (`.mdz`) files in Visual Studio 2
 - **Resolve merge conflicts.** When a Git merge leaves conflicts in an `.mdz`, resolve them document by document, with both sides over an editable result. Merging inside an archive uses the `mdz merge` driver from the [MDZip CLI](https://github.com/mdzip-project/mdzip-cli); Tools > MDZip > Set Up the Git Merge Driver turns it on.
 - **AI apps can work with your documents.** Tools > MDZip > Connect to... adds the MDZip MCP server, shipped with the extension, to Copilot in Visual Studio, Claude Code, Codex, Cursor or the GitHub Copilot app and CLI. They can then list, read, search and edit `.mdz` files, and an open file reloads when one of them changes it.
 - **Untouched content is kept.** Saving rewrites only what you changed; other entries and unknown manifest fields come through as they were.
+
+## Compare and merge
+
+**Tools > MDZip > Compare with Last Commit** shows what changed inside an archive, as source or rendered:
+
+![Comparing a document inside an .mdz with its last commit, both versions rendered, with removed words in red and added words in green](https://raw.githubusercontent.com/mdzip-project/mdzip-visualstudio/main/marketplace/compare.png)
+
+When a Git merge leaves conflicts, select **Resolve Conflicts** at the top of the editor. Both sides are shown above the result, which you can edit:
+
+![The merge tab, with the incoming and current versions of a document above the editable result](https://raw.githubusercontent.com/mdzip-project/mdzip-visualstudio/main/marketplace/merge.png)
 
 ## Using Copilot with .mdz files
 
