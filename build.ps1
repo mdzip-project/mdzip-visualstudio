@@ -2,6 +2,10 @@
 # Output: src/MDZip.VisualStudio/bin/Release/net48/MDZip.VisualStudio.vsix
 # Native tools are checked by exit code: Windows PowerShell 5.1 treats any
 # stderr output from them as an error under ErrorActionPreference=Stop.
+# The Marketplace refuses a longer description, and only when publishing.
+$description = ([xml](Get-Content "$PSScriptRoot/src/MDZip.VisualStudio/source.extension.vsixmanifest" -Encoding UTF8)).PackageManifest.Metadata.Description.InnerText
+if (-not $description -or $description.Length -ge 280) { throw "The description in source.extension.vsixmanifest must be 1 to 279 characters; it's $($description.Length)." }
+
 Push-Location "$PSScriptRoot/webview"
 try {
     if (-not (Test-Path node_modules)) {
