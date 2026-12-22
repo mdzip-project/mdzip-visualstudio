@@ -27,6 +27,7 @@ namespace MDZip.VisualStudio
         private readonly Func<string> getFileName;
         private readonly string scratchPath;
         private readonly Dictionary<string, string> served = new Dictionary<string, string>();
+        private readonly Dictionary<string, byte[]> downloads = new Dictionary<string, byte[]>();
 
         /// <summary>True once the page has written edited bytes to the scratch file since the file was loaded.</summary>
         public bool HasEdits { get; private set; }
@@ -69,6 +70,24 @@ namespace MDZip.VisualStudio
         }
 
         /// <summary>
+        /// A URL the page can read a downloaded image from, once (GET
+        /// /image/&lt;token&gt;), for Download Web Images: images can be up to
+        /// 20 MB, and a URL keeps them out of the JSON messages.
+        /// </summary>
+        public string ServeBytes(byte[] bytes)
+        {
+            string token = Guid.NewGuid().ToString("N");
+            lock (downloads) downloads[token] = bytes;
+            return "https://" + FileHost + "/image/" + token;
+        }
+
+        /// <summary>Forgets downloaded images the page hasn't read (a canceled download).</summary>
+        public void ForgetDownloads()
+        {
+            lock (downloads) downloads.Clear();
+        }
+
+        /// <summary>
         /// Sends a message with a writable handle to a folder to extract
         /// into, when <paramref name="writableFolder"/> isn't null.
         /// </summary>
@@ -105,12 +124,28 @@ namespace MDZip.VisualStudio
         private void OnWebResourceRequested(object sender, CoreWebView2WebResourceRequestedEventArgs e)
         {
             CoreWebView2Environment env = core.Environment;
-            string path = new Uri(e.Request.Uri).AbsolutePath;
+            var uri = new Uri(e.Request.Uri);
+            string path = uri.AbsolutePath;
             string method = e.Request.Method;
+
+            if (!uri.Host.Equals(FileHost, StringComparison.OrdinalIgnoreCase)) return;
 
             if (method == "OPTIONS")
             {
                 e.Response = env.CreateWebResourceResponse(null, 204, "No Content", CorsHeaders);
+                return;
+            }
+            if (method == "GET" && path.StartsWith("/image/", StringComparison.Ordinal))
+            {
+                byte[] image;
+                lock (downloads)
+                {
+                    string token = path.Substring(7);
+                    if (downloads.TryGetValue(token, out image)) downloads.Remove(token);
+                }
+                e.Response = image == null
+                    ? env.CreateWebResourceResponse(null, 404, "Not Found", CorsHeaders)
+                    : env.CreateWebResourceResponse(new MemoryStream(image, false), 200, "OK", CorsHeaders + "\r\nContent-Type: application/octet-stream");
                 return;
             }
             string servedPath = null;
