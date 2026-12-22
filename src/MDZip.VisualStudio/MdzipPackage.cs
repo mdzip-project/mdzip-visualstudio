@@ -18,7 +18,7 @@ namespace MDZip.VisualStudio
     /// commands or windows is used.
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("#111", "#112", "0.5.1")]
+    [InstalledProductRegistration("#111", "#112", "1.0.0")]
     [Guid(PackageGuidString)]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     // Tools > Options > MDZip > General (MdzipOptions.cs).

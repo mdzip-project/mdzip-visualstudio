@@ -45,7 +45,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
-        run: gh release create $env:GITHUB_REF_NAME src/MDZip.VisualStudio/bin/Release/net48/MDZip.VisualStudio.vsix --draft --prerelease --title "MDZip Editor for Visual Studio $env:GITHUB_REF_NAME" --generate-notes
+        run: gh release create $env:GITHUB_REF_NAME src/MDZip.VisualStudio/bin/Release/net48/MDZip.VisualStudio.vsix --draft --title "MDZip Editor for Visual Studio $env:GITHUB_REF_NAME" --generate-notes
 
   publish:
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'

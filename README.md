@@ -2,7 +2,7 @@
 
 Open, edit and save [MDZip](https://mdzip.org) (`.mdz`) files in Visual Studio 2026: Markdown and its images in one file. Browse and manage an archive's files in the **MDZip Contents** window, search inside every archive in a solution with **MDZip Search**, compare versions and resolve Git merge conflicts inside an archive, and let Copilot, Claude Code, Codex or Cursor read, search and edit them through the MDZip MCP server, which ships with the extension.
 
-**Status: preview.** On the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=mdzip-project.mdzip-visualstudio). 0.2.x was tested in Visual Studio Community 2026 (18.11), including a 146 MB archive.
+Free on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=mdzip-project.mdzip-visualstudio). 0.2.x was tested in Visual Studio Community 2026 (18.11), including a 146 MB archive.
 
 ## Features
 

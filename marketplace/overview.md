@@ -2,7 +2,7 @@
 
 Open, edit and save [MDZip](https://mdzip.org) (`.mdz`) files in Visual Studio 2026. An `.mdz` file is Markdown and its images in one portable file: a zip with a manifest, readable by any zip tool.
 
-**Preview.** This is an early release. Please report problems on [GitHub](https://github.com/mdzip-project/mdzip-visualstudio/issues).
+Please report problems, or ask for a feature, on [GitHub](https://github.com/mdzip-project/mdzip-visualstudio/issues).
 
 ![The MDZip editor in Visual Studio: Markdown source, live preview, and the MDZip Contents window](https://raw.githubusercontent.com/mdzip-project/mdzip-visualstudio/main/marketplace/screenshot.jpg)
 

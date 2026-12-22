@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0 (2026-12-22)
+
+### Changed
+
+- Out of preview. The Marketplace no longer marks the extension as a preview, and GitHub lists new releases as the latest rather than pre-releases. Nothing else changed since 0.5.1.
+
 ## 0.5.1 (2026-12-21)
 
 ### Fixed
