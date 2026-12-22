@@ -10,6 +10,7 @@ Open, edit and save [MDZip](https://mdzip.org) (`.mdz`) files in Visual Studio 2
 
 - **Full editing.** Open an `.mdz` file and edit its Markdown with a live preview, the same editor as MDZip for VS Code and MDZip Studio. Save, Save As and the save prompt on close all work as they do for any other file.
 - **Images that stay with the document.** Add, replace and view the images inside the archive. HTML such as `<img align="right">` wraps text around an image.
+- **Images from the web, into the file.** **Download Web Images...** (Tools > MDZip) copies the images a document loads from the web into the archive, so it works offline. It asks first, can note where each one came from, and lists any it couldn't get, with the reason. Images from the web aren't loaded until you say so, to protect your privacy: a bar at the top of the editor says how many, with **Show Images** and **Always Show**.
 - **Large files.** Archives of hundreds of MB open in seconds; the file's bytes never pass through Visual Studio's own process.
 - **MDZip Contents window.** The files inside the open archive as a tree, docked with Solution Explorer. Click a file to show it; add documents, folders and files (or drag them in from File Explorer), rename, move, delete, extract, and set the entry point.
 - **Search inside archives.** MDZip Search finds text in the Markdown of every `.mdz` in your solution's folder, a folder you choose, or one archive, with match case and regular expressions. Visual Studio's Find in Files can't look inside archives.
