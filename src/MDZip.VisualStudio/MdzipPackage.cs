@@ -18,7 +18,7 @@ namespace MDZip.VisualStudio
     /// commands or windows is used.
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("#111", "#112", "0.5.0")]
+    [InstalledProductRegistration("#111", "#112", "0.5.1")]
     [Guid(PackageGuidString)]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     // Tools > Options > MDZip > General (MdzipOptions.cs).
@@ -101,9 +101,28 @@ namespace MDZip.VisualStudio
                 {
                     await JoinableTaskFactory.SwitchToMainThreadAsync();
                     ActivityLog.TryLogError("MDZip", "Couldn't " + what + ": " + ex);
-                    VsShellUtilities.ShowMessageBox(this, "Couldn't " + what + ": " + ex.Message, "MDZip", OLEMSGICON.OLEMSGICON_WARNING, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
+                    // The details, for a bug report: the activity log is only kept when Visual Studio starts with /log.
+                    bool logged = WriteToOutput("Couldn't " + what + ": " + ex);
+                    VsShellUtilities.ShowMessageBox(this, "Couldn't " + what + ": " + ex.Message + (logged ? "\n\nThe details are in the Output window (Show output from: MDZip)." : ""), "MDZip", OLEMSGICON.OLEMSGICON_WARNING, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
                 }
             });
+        }
+
+        private static readonly Guid OutputPane = new Guid("6c1f3b0e-6a51-4d8e-9a3b-2f7e0c4d8b14");
+
+        // Writes a line to the MDZip pane of the Output window. False if there's no Output window.
+        private bool WriteToOutput(string text)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (!(GetService(typeof(SVsOutputWindow)) is IVsOutputWindow output)) return false;
+            Guid pane = OutputPane;
+            if (ErrorHandler.Failed(output.GetPane(ref pane, out IVsOutputWindowPane window)) || window == null)
+            {
+                output.CreatePane(ref pane, "MDZip", 1, 1);
+                if (ErrorHandler.Failed(output.GetPane(ref pane, out window)) || window == null) return false;
+            }
+            window.OutputStringThreadSafe(DateTime.Now.ToString("HH:mm:ss") + "  " + text + Environment.NewLine);
+            return true;
         }
 
         private void ShowToolWindow(Type type)

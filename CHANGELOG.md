@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1 (unreleased)
+
+### Fixed
+
+- Comparisons and merges now show the same bar for images from the web that weren't loaded, with **Show Images** and **Always Show**, and show them when **Show images from the web** is on. Before, they showed as broken pictures.
+- **Compare with Last Commit** and other comparisons no longer fail with "The group or resource is not in the correct state" when an `.mdz` editor is already open.
+- When an MDZip command fails, the full details now go to an **MDZip** pane in the Output window, for a bug report.
+
 ## 0.5.0 (2026-12-21)
 
 ### Added

@@ -69,6 +69,10 @@ namespace MDZip.VisualStudio
         private bool busy;
         private bool closeWhenSaved;
 
+        // Images from the web: blocked unless Tools > Options > MDZip or the
+        // bar's Show Images says otherwise (WebImagesNotice.cs).
+        private WebImagesBar webImagesBar;
+
         public ComparePane() : base(null)
         {
             Caption = "MDZip Compare";
@@ -130,7 +134,13 @@ namespace MDZip.VisualStudio
                 e.Cancel = true;
                 MdzEditorPane.OpenExternal(e.Uri);
             };
-            webView.Source = new Uri("https://" + FileBridge.PageHost + "/compare.html");
+            webImagesBar = new WebImagesBar(package, "compare", () => Frame as IVsWindowFrame, uri =>
+            {
+                ThreadHelper.ThrowIfNotOnUIThread();
+                pageReady = false;
+                webView?.CoreWebView2?.Navigate(uri.AbsoluteUri);
+            }, BeforeWebImagesReload);
+            webView.Source = webImagesBar.PageUri;
         }
 
         // ---------- Loading ----------
@@ -253,6 +263,9 @@ namespace MDZip.VisualStudio
                 case "action":
                     string action = (string)message["id"];
                     RunMergeStep("resolve the conflict", () => ActionAsync(action));
+                    break;
+                case "blockedImages":
+                    webImagesBar?.OnBlocked((int?)message["count"] ?? 0);
                     break;
                 case "error":
                     // The text of the page's own report. A tab kept open by unsaved typing can be closed again.
@@ -502,6 +515,20 @@ namespace MDZip.VisualStudio
 
         private void Show(string text, OLEMSGICON icon) =>
             VsShellUtilities.ShowMessageBox(package, text, "MDZip", icon, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
+
+        // Show Images reloads the page, which shows the comparison or merge
+        // again from the files. A merge keeps each choice in the file as it's
+        // made, so only typing not handed over yet, or a step still running, would be lost.
+        private void BeforeWebImagesReload(Action reload)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (busy || working)
+            {
+                Show("Wait a moment for your last change to the merge to be saved, then try again.", OLEMSGICON.OLEMSGICON_INFO);
+                return;
+            }
+            reload();
+        }
 
         // ---------- Closing ----------
 

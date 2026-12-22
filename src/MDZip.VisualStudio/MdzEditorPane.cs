@@ -68,13 +68,9 @@ namespace MDZip.VisualStudio
         private readonly WebImageFetch webImages = new WebImageFetch { UserAgent = "MDZip-VisualStudio/" + typeof(MdzEditorPane).Assembly.GetName().Version.ToString(3) };
         private System.Threading.CancellationTokenSource webImagesCanceled = new System.Threading.CancellationTokenSource();
 
-        // Images from the web: the page's Content-Security-Policy blocks them
-        // unless Tools > Options > MDZip says to show them, or this tab's bar
-        // was told to (Show Images). The page reports how many it blocked.
-        private bool webImagesHere;
-        private WebImagesNotice webImagesNotice;
-        private WebImagesNotice alwaysShowNotice;
-        private int blockedImages;
+        // Images from the web: blocked unless Tools > Options > MDZip or the
+        // bar's Show Images says otherwise (WebImagesNotice.cs). The page reports how many it blocked.
+        private WebImagesBar webImagesBar;
 
         /// <summary>The page's latest 'contents' message (the archive's file list), or null before the first.</summary>
         public JObject Contents { get; private set; }
@@ -96,6 +92,13 @@ namespace MDZip.VisualStudio
             base.Initialize();
             VSColorTheme.ThemeChanged += OnThemeChanged;
             ContentsService.Instance?.Register(this);
+            webImagesBar = new WebImagesBar(package, "index", () => GetService(typeof(SVsWindowFrame)) as IVsWindowFrame, uri =>
+            {
+                ThreadHelper.ThrowIfNotOnUIThread();
+                pageReady = false;
+                pageOpened = false;
+                webView?.CoreWebView2?.Navigate(uri.AbsoluteUri);
+            }, BeforeWebImagesReload);
             _ = package.JoinableTaskFactory.RunAsync(InitWebViewAsync);
         }
 
@@ -124,7 +127,7 @@ namespace MDZip.VisualStudio
                         OpenExternal(e.Uri);
                     }
                 };
-                webView.Source = PageUri();
+                webView.Source = webImagesBar.PageUri;
             }
             catch (Exception ex)
             {
@@ -189,7 +192,7 @@ namespace MDZip.VisualStudio
                     VsShellUtilities.ShowMessageBox(package, (string)message["message"] ?? "", "MDZip", OLEMSGICON.OLEMSGICON_INFO, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
                     break;
                 case "blockedImages":
-                    OnBlockedImages((int?)message["count"] ?? 0);
+                    webImagesBar.OnBlocked((int?)message["count"] ?? 0);
                     break;
                 case "fetchImage":
                     FetchImage((int?)message["id"] ?? 0, (string)message["url"]);
@@ -224,80 +227,19 @@ namespace MDZip.VisualStudio
             });
         }
 
-        // The page blocks images from the web; index-web-images.html is the same page with them allowed.
-        private Uri PageUri() => new Uri("https://" + HostName + "/" + (webImagesHere || Options?.ShowWebImages == true ? "index-web-images.html" : "index.html"));
-
-        private MdzipOptions Options => package.GetDialogPage(typeof(MdzipOptions)) as MdzipOptions;
-
-        // The page blocked this many images from the web (0: none, or the editor reopened).
-        private void OnBlockedImages(int count)
+        // Show Images: the page reopens the file from disk, so unsaved changes are saved first.
+        private void BeforeWebImagesReload(Action reload)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            if (count == blockedImages) return;
-            blockedImages = count;
-            // Closed with its ✕: stays closed until the page reloads.
-            if (webImagesNotice != null && !webImagesNotice.IsOpen) return;
-            webImagesNotice?.Close();
-            webImagesNotice = null;
-            if (count > 0) webImagesNotice = WebImagesNotice.ShowBlocked(GetService(typeof(SVsWindowFrame)) as IVsWindowFrame, count, OnWebImagesAction);
-        }
-
-        private void OnWebImagesAction(string action)
-        {
-            ThreadHelper.ThrowIfNotOnUIThread();
-            switch (action)
-            {
-                case WebImagesNotice.ShowImages:
-                    ShowWebImagesHere();
-                    break;
-                case WebImagesNotice.AlwaysShow:
-                    if (Options is MdzipOptions options)
-                    {
-                        options.ShowWebImages = true;
-                        options.SaveSettingsToStorage();
-                    }
-                    // The setting is on even if saving first is cancelled; then this tab shows them when reopened.
-                    ShowWebImagesHere();
-                    webImagesNotice?.Close();
-                    webImagesNotice = null;
-                    // Say where the choice is kept, so it can be undone.
-                    if (alwaysShowNotice?.IsOpen != true)
-                        alwaysShowNotice = WebImagesNotice.ShowAlwaysOn(GetService(typeof(SVsWindowFrame)) as IVsWindowFrame, OnWebImagesAction);
-                    break;
-                case WebImagesNotice.Settings:
-                    package.ShowOptionPage(typeof(MdzipOptions));
-                    break;
-            }
-        }
-
-        // Reloads the page with images from the web allowed in this tab. The
-        // page reopens the file from disk, so unsaved changes are saved first.
-        // False if that was cancelled.
-        private bool ShowWebImagesHere()
-        {
-            ThreadHelper.ThrowIfNotOnUIThread();
-            void reload()
-            {
-                ThreadHelper.ThrowIfNotOnUIThread();
-                webImagesHere = true;
-                webImagesNotice?.Close();
-                webImagesNotice = null;
-                blockedImages = 0;
-                pageReady = false;
-                pageOpened = false;
-                webView?.CoreWebView2?.Navigate(PageUri().AbsoluteUri);
-            }
             if (!dirty)
             {
                 reload();
-                return true;
+                return;
             }
             int answer = VsShellUtilities.ShowMessageBox(package,
                 "Showing the images reloads " + Path.GetFileName(fileName) + ". Save your changes first?",
                 "MDZip", OLEMSGICON.OLEMSGICON_QUERY, OLEMSGBUTTON.OLEMSGBUTTON_OKCANCEL, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
-            if (answer != (int)VSConstants.MessageBoxResult.IDOK) return false;
-            SaveThen(reload);
-            return true;
+            if (answer == (int)VSConstants.MessageBoxResult.IDOK) SaveThen(reload);
         }
 
         /// <summary>

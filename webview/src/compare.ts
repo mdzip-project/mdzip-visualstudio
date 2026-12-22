@@ -23,8 +23,10 @@
 //   { type: 'complete', remaining }          Complete Merge, after every change was saved
 //   { type: 'action', id }                   a choice in the bar
 //   { type: 'error', message }
+//   { type: 'blockedImages', count }         images from the web the page's CSP didn't load (0 for a new view); Visual Studio shows a bar
 import { MdzipDiffView, type MdzipDiffSideInput, type MdzipDiffViewOptions } from '@mdzip/editor/diff-view';
 import { MdzipMergeView, type MdzipMergeViewOptions } from '@mdzip/editor/merge-view';
+import { watchBlockedImages } from './blocked-images';
 
 interface HostBridge {
   postMessage(message: unknown): void;
@@ -55,6 +57,9 @@ let generation = 0;
 function post(message: Record<string, unknown>): void {
   host?.postMessage(message);
 }
+
+// Counts the images from the web the page blocked, for Visual Studio's bar.
+const blockedImages = watchBlockedImages(post);
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -96,6 +101,7 @@ function shown(conflicts?: number): void {
 async function showDiff(message: DiffMessage): Promise<void> {
   lastDiff = message;
   applyLook(message);
+  blockedImages.reset();
   const current = begin('Loading comparison…');
   const side = async (input: SideMessage): Promise<MdzipDiffSideInput> => ({
     bytes: input.url ? await read(input.url) : undefined,
@@ -188,6 +194,7 @@ function queueWrite(bytes: Uint8Array): void {
 
 async function showMerge(message: MergeMessage, handle: FileSystemFileHandle | undefined): Promise<void> {
   applyLook(message);
+  blockedImages.reset();
   const rendered = message.keepMode ? mergeView?.isRendered ?? false : false;
   const selected = message.keepMode ? mergeView?.selectedFile : null;
   const current = begin('Loading conflicts…');
