@@ -35,6 +35,7 @@
 //   { type: 'blockedImages', count }           images from the web the page's CSP didn't load (0 after reopening); Visual Studio shows a bar
 import { MdzipWorkspaceView, downloadWebImagesIntoArchive, scanArchiveWebImages, type MdzipWorkspaceSnapshot } from '@mdzip/editor';
 import { contentsMessage, runAction, type ActMessage } from './contents';
+import { watchBlockedImages } from './blocked-images';
 import { askToDownload, hostImageFetcher, noWebImagesMessage, showProgress, showResult, type FetchedImageMessage } from './web-images';
 
 interface HostBridge {
@@ -101,28 +102,8 @@ let webImagesBusy = false;
 let openCount = 0;
 const imageFetcher = hostImageFetcher(post);
 
-// Images from the web the page's Content-Security-Policy blocked (it allows
-// them only when Visual Studio serves the page with them on). Counted from
-// what the browser actually refused, each address once. Plain http images
-// aren't counted: they never load, even with web images on.
-const blockedImages = new Set<string>();
-let blockedTimer: number | undefined;
-let blockedReported = 0;
-
-function reportBlockedImages(): void {
-  window.clearTimeout(blockedTimer);
-  blockedTimer = window.setTimeout(() => {
-    if (blockedImages.size === blockedReported) return;
-    blockedReported = blockedImages.size;
-    post({ type: 'blockedImages', count: blockedReported });
-  }, 250);
-}
-
-document.addEventListener('securitypolicyviolation', (event) => {
-  if (event.effectiveDirective !== 'img-src' || !/^https:\/\//i.test(event.blockedURI)) return;
-  blockedImages.add(event.blockedURI);
-  reportBlockedImages();
-});
+// Counts the images from the web the page blocked, for Visual Studio's bar.
+const blockedImages = watchBlockedImages(post);
 
 function postDirty(editorDirty: boolean): void {
   dirty = editorDirty || forcedDirty;
@@ -210,8 +191,7 @@ async function open(name: string, scheme: 'light' | 'dark', handle: FileSystemFi
 async function show(bytes: Uint8Array, initialPath?: string): Promise<void> {
   acceptChanges = false;
   // A new editor: count again (after Download Web Images, only the ones left).
-  blockedImages.clear();
-  reportBlockedImages();
+  blockedImages.reset();
   window.clearTimeout(writeTimer);
   pendingBytes = null;
   view?.destroy();

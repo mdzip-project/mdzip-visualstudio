@@ -7,7 +7,8 @@ obj/
 src/MDZip.VisualStudio/WebView/editor.bundle.js
 src/MDZip.VisualStudio/WebView/compare.bundle.js
 src/MDZip.VisualStudio/WebView/mdz-archive.worker.js
-# Written from index.html by the webview build (scripts/web-images-page.cjs).
+# Written from index.html and compare.html by the webview build (scripts/web-images-page.cjs).
 src/MDZip.VisualStudio/WebView/index-web-images.html
+src/MDZip.VisualStudio/WebView/compare-web-images.html
 # Copied from @mdzip/mcp-server by the webview build.
 src/MDZip.VisualStudio/Mcp/

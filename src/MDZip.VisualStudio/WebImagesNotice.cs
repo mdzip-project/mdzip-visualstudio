@@ -84,4 +84,95 @@ namespace MDZip.VisualStudio
             clicked(actionItem.Text);
         }
     }
+
+    /// <summary>
+    /// The images-from-the-web bar of one tab (the editor or a comparison):
+    /// which page it loads, the count the page reports, and the bar's actions.
+    /// The page blocks images from the web unless Tools > Options > MDZip
+    /// says to show them or this tab was told to (Show Images); then the tab
+    /// loads <c>&lt;page&gt;-web-images.html</c>, the same page with them allowed.
+    /// </summary>
+    internal sealed class WebImagesBar
+    {
+        private readonly MdzipPackage package;
+        private readonly string page;
+        private readonly Func<IVsWindowFrame> frame;
+        private readonly Action<Uri> navigate;
+        private readonly Action<Action> beforeReload;
+        private WebImagesNotice blocked;
+        private WebImagesNotice alwaysOn;
+        private int count;
+        private bool here;
+
+        /// <param name="page">"index" or "compare".</param>
+        /// <param name="navigate">Loads the page at this address (the tab resets its own state first).</param>
+        /// <param name="beforeReload">Runs the reload it's given once nothing would be lost (saving first, say), or doesn't.</param>
+        public WebImagesBar(MdzipPackage package, string page, Func<IVsWindowFrame> frame, Action<Uri> navigate, Action<Action> beforeReload)
+        {
+            this.package = package;
+            this.page = page;
+            this.frame = frame;
+            this.navigate = navigate;
+            this.beforeReload = beforeReload;
+        }
+
+        private MdzipOptions Options => package.GetDialogPage(typeof(MdzipOptions)) as MdzipOptions;
+
+        /// <summary>The page to load now.</summary>
+        public Uri PageUri => new Uri("https://" + FileBridge.PageHost + "/" + page + (here || Options?.ShowWebImages == true ? "-web-images" : "") + ".html");
+
+        /// <summary>The page blocked this many images from the web (0: none, or it showed something new).</summary>
+        public void OnBlocked(int blockedCount)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (blockedCount == count) return;
+            count = blockedCount;
+            // Closed with its ✕: stays closed until the page reloads.
+            if (blocked != null && !blocked.IsOpen) return;
+            blocked?.Close();
+            blocked = null;
+            if (count > 0) blocked = WebImagesNotice.ShowBlocked(frame(), count, Clicked);
+        }
+
+        private void Clicked(string action)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            switch (action)
+            {
+                case WebImagesNotice.ShowImages:
+                    ShowHere();
+                    break;
+                case WebImagesNotice.AlwaysShow:
+                    if (Options is MdzipOptions options)
+                    {
+                        options.ShowWebImages = true;
+                        options.SaveSettingsToStorage();
+                    }
+                    // The setting is on even if the reload is put off; then this tab shows them when reopened.
+                    ShowHere();
+                    blocked?.Close();
+                    blocked = null;
+                    // Say where the choice is kept, so it can be undone.
+                    if (alwaysOn?.IsOpen != true) alwaysOn = WebImagesNotice.ShowAlwaysOn(frame(), Clicked);
+                    break;
+                case WebImagesNotice.Settings:
+                    package.ShowOptionPage(typeof(MdzipOptions));
+                    break;
+            }
+        }
+
+        private void ShowHere()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            beforeReload(() =>
+            {
+                ThreadHelper.ThrowIfNotOnUIThread();
+                here = true;
+                blocked?.Close();
+                blocked = null;
+                count = 0;
+                navigate(PageUri);
+            });
+        }
+    }
 }
