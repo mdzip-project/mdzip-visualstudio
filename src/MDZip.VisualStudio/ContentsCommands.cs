@@ -56,6 +56,9 @@ namespace MDZip.VisualStudio
         public const int ItemCompareWithGit = 0x0420;
         public const int ItemResolveMerge = 0x0421;
 
+        // Download Web Images (MdzipPackage.cs)
+        public const int DownloadWebImages = 0x0500;
+
         public const int ContentsToolbar = 0x2000;
         public const int ContentsContextMenu = 0x2100;
     }

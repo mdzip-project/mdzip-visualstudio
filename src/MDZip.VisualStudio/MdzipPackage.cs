@@ -18,9 +18,11 @@ namespace MDZip.VisualStudio
     /// commands or windows is used.
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("#111", "#112", "0.4.1")]
+    [InstalledProductRegistration("#111", "#112", "0.5.0")]
     [Guid(PackageGuidString)]
     [ProvideMenuResource("Menus.ctmenu", 1)]
+    // Tools > Options > MDZip > General (MdzipOptions.cs).
+    [ProvideOptionPage(typeof(MdzipOptions), "MDZip", "General", 0, 0, true)]
     [ProvideEditorFactory(typeof(MdzEditorFactory), 110, TrustLevel = __VSEDITORTRUSTLEVEL.ETL_AlwaysTrusted)]
     [ProvideEditorExtension(typeof(MdzEditorFactory), ".mdz", 50, NameResourceID = 110)]
     // LOGVIEWID_Primary (the empty GUID): the one view this editor has.
@@ -67,6 +69,15 @@ namespace MDZip.VisualStudio
                 }, new CommandID(CommandSet, PackageIds.NavigationInEditor));
                 navigation.BeforeQueryStatus += (s, e) => navigation.Checked = ContentsService.Instance?.NavigationInEditor == true;
                 commands.AddCommand(navigation);
+
+                // The active .mdz: the editor page asks first, then Visual Studio downloads (WebImageFetch.cs).
+                var webImages = new OleMenuCommand((s, e) =>
+                {
+                    ThreadHelper.ThrowIfNotOnUIThread();
+                    ContentsService.Instance?.Active?.DownloadWebImages();
+                }, new CommandID(CommandSet, PackageIds.DownloadWebImages));
+                webImages.BeforeQueryStatus += (s, e) => webImages.Enabled = ContentsService.Instance?.Active != null;
+                commands.AddCommand(webImages);
 
                 ContentsCommands.Register(this, commands);
                 CompareCommands.Register(this, commands);

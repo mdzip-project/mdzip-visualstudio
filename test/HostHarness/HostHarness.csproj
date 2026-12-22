@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\MDZip.VisualStudio\FileBridge.cs" Link="FileBridge.cs" />
+    <Compile Include="..\..\src\MDZip.VisualStudio\WebImageFetch.cs" Link="WebImageFetch.cs" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />

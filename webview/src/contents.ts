@@ -7,7 +7,7 @@
 
 import { marked } from 'marked';
 import { AGENTS_GUIDE_PATH, agentsGuideMarkdown } from '@mdzip/core-js';
-import { assignMdzipHeadingIds, collectMdzipHeadingIds, type MdzipWorkspaceView, type MdzipWorkspaceSnapshot } from '@mdzip/editor';
+import { assignMdzipHeadingIds, collectMdzipHeadingIds, scanMarkdownWebImages, type MdzipWorkspaceView, type MdzipWorkspaceSnapshot } from '@mdzip/editor';
 
 export type ContentsKind = 'document' | 'image' | 'manifest' | 'file';
 
@@ -138,11 +138,16 @@ export interface ActMessage {
   files?: { name: string; url: string }[];
 }
 
+export interface ActEvents {
+  /** addFiles added Markdown documents that use this many images from the web (only called when there are some). */
+  addedWebImages?: (count: number) => void;
+}
+
 /**
  * Carries out one action from a tool window. Returns a message for Visual
  * Studio to show when the action finished with something to say, or throws.
  */
-export async function runAction(view: MdzipWorkspaceView, snapshot: MdzipWorkspaceSnapshot, message: ActMessage, handles: unknown[]): Promise<string | undefined> {
+export async function runAction(view: MdzipWorkspaceView, snapshot: MdzipWorkspaceSnapshot, message: ActMessage, handles: unknown[], events: ActEvents = {}): Promise<string | undefined> {
   switch (message.action) {
     case 'open': {
       if (!message.path) return;
@@ -203,6 +208,7 @@ export async function runAction(view: MdzipWorkspaceView, snapshot: MdzipWorkspa
     }
     case 'addFiles': {
       // The files picked (or dropped) in Visual Studio, which serves each from disk.
+      const webImages = new Set<string>();
       for (const file of message.files ?? []) {
         const response = await fetch(file.url);
         if (!response.ok) throw new Error(`Couldn't read ${file.name} (${response.status}).`);
@@ -210,7 +216,9 @@ export async function runAction(view: MdzipWorkspaceView, snapshot: MdzipWorkspa
         const path = joinPath(message.dir, file.name);
         if (exists(snapshot, path)) await view.replaceAsset(path, bytes);
         else await view.addAsset(path, bytes);
+        if (/\.(?:md|markdown)$/i.test(path)) for (const url of scanMarkdownWebImages(new TextDecoder().decode(bytes)).urls) webImages.add(url);
       }
+      if (webImages.size) events.addedWebImages?.(webImages.size);
       return;
     }
     case 'extract': {

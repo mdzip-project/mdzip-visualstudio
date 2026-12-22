@@ -17,6 +17,8 @@
 //   { type: 'colorScheme', colorScheme }       Visual Studio's theme changed
 //   { type: 'navigation', visible }            show or hide the editor's own contents pane
 //   { type: 'act', id, action, ... } + handles a Contents or Search tool window action (contents.ts)
+//   { type: 'webImages' }                      Download Web Images: offer to copy the web images into the file
+//   { type: 'fetchedImage', id, ok, ... }      one image Visual Studio downloaded, or why not (web-images.ts)
 // Messages to Visual Studio (chrome.webview.postMessage):
 //   { type: 'ready' }                          the page is loaded; send 'open'
 //   { type: 'opened' }                         the file is shown
@@ -27,8 +29,13 @@
 //   { type: 'contents', files, folders, entryPoint, currentPath, readOnly }  the file list changed (contents.ts)
 //   { type: 'acted', id, message? }            an 'act' finished
 //   { type: 'error', message }
-import { MdzipWorkspaceView, type MdzipWorkspaceSnapshot } from '@mdzip/editor';
+//   { type: 'notice', message }                something to tell the user (nothing to download)
+//   { type: 'fetchImage', id, url }            download one image (only after the user said yes)
+//   { type: 'cancelImages' }                   stop downloading
+//   { type: 'blockedImages', count }           images from the web the page's CSP didn't load (0 after reopening); Visual Studio shows a bar
+import { MdzipWorkspaceView, downloadWebImagesIntoArchive, scanArchiveWebImages, type MdzipWorkspaceSnapshot } from '@mdzip/editor';
 import { contentsMessage, runAction, type ActMessage } from './contents';
+import { askToDownload, hostImageFetcher, noWebImagesMessage, showProgress, showResult, type FetchedImageMessage } from './web-images';
 
 interface HostBridge {
   postMessage(message: unknown): void;
@@ -81,6 +88,46 @@ let contentsTimer: number | undefined;
 let lastContents = '';
 // The editor's own contents pane: hidden while the Contents tool window replaces it.
 let navigationVisible = false;
+let fileName = 'document.mdz';
+let colorScheme: 'light' | 'dark' = 'dark';
+// What Visual Studio was last told about unsaved changes.
+let dirty = false;
+// After Download Web Images reopens the archive, the editor thinks it's
+// unchanged; it isn't until Visual Studio saves it.
+let forcedDirty = false;
+// Download Web Images is running (or showing its result, which can undo it).
+let webImagesBusy = false;
+// Counts opens from Visual Studio: a download whose file was reloaded meanwhile is dropped.
+let openCount = 0;
+const imageFetcher = hostImageFetcher(post);
+
+// Images from the web the page's Content-Security-Policy blocked (it allows
+// them only when Visual Studio serves the page with them on). Counted from
+// what the browser actually refused, each address once. Plain http images
+// aren't counted: they never load, even with web images on.
+const blockedImages = new Set<string>();
+let blockedTimer: number | undefined;
+let blockedReported = 0;
+
+function reportBlockedImages(): void {
+  window.clearTimeout(blockedTimer);
+  blockedTimer = window.setTimeout(() => {
+    if (blockedImages.size === blockedReported) return;
+    blockedReported = blockedImages.size;
+    post({ type: 'blockedImages', count: blockedReported });
+  }, 250);
+}
+
+document.addEventListener('securitypolicyviolation', (event) => {
+  if (event.effectiveDirective !== 'img-src' || !/^https:\/\//i.test(event.blockedURI)) return;
+  blockedImages.add(event.blockedURI);
+  reportBlockedImages();
+});
+
+function postDirty(editorDirty: boolean): void {
+  dirty = editorDirty || forcedDirty;
+  post({ type: 'dirty', dirty });
+}
 
 function scheduleContents(next: MdzipWorkspaceSnapshot): void {
   snapshot = next;
@@ -140,34 +187,127 @@ function scheduleWrite(bytes: Uint8Array): void {
   }, WRITE_DELAY_MS);
 }
 
-async function open(fileName: string, colorScheme: 'light' | 'dark', handle: FileSystemFileHandle | null): Promise<void> {
+async function open(name: string, scheme: 'light' | 'dark', handle: FileSystemFileHandle | null): Promise<void> {
   acceptChanges = false;
+  openCount++;
   lastContents = '';
   stale = false;
+  forcedDirty = false;
+  fileName = name;
+  colorScheme = scheme;
   scratch = handle;
   window.clearTimeout(writeTimer);
   pendingBytes = null;
   const response = await fetch(FILE_HOST + '/file?t=' + Date.now());
   if (!response.ok) throw new Error('Visual Studio could not read the file (' + response.status + ')');
   const bytes = new Uint8Array(await response.arrayBuffer());
+  await show(bytes);
+  post({ type: 'opened' });
+  if (snapshot) scheduleContents(snapshot);
+}
 
+// Shows archive bytes in a new editor, at `initialPath` if given.
+async function show(bytes: Uint8Array, initialPath?: string): Promise<void> {
+  acceptChanges = false;
+  // A new editor: count again (after Download Web Images, only the ones left).
+  blockedImages.clear();
+  reportBlockedImages();
+  window.clearTimeout(writeTimer);
+  pendingBytes = null;
   view?.destroy();
   view = new MdzipWorkspaceView(root, {
     controls: { preset: 'hosted-editor', search: true, navigation: navigationVisible },
     initialColorScheme: colorScheme,
     // Edits count in onChanged and the input events below, not here: this
     // fires after onChanged for the same edit and would make that write look stale.
-    onDirtyChanged: (snapshot) => post({ type: 'dirty', dirty: snapshot.dirty }),
+    onDirtyChanged: (snapshot) => postDirty(snapshot.dirty),
     onChanged: (changed) => scheduleWrite(changed),
     onFailed: (error: unknown) => post({ type: 'error', message: errorText(error) }),
     onSnapshotChanged: (next) => scheduleContents(next),
     onSelectionChanged: (next) => scheduleContents(next),
   });
-  await view.open(bytes, { mode: 'editable', fileName, worker: createWorker() });
+  await view.open(bytes, { mode: 'editable', fileName, worker: createWorker(), ...(initialPath ? { initialPath } : {}) });
   document.getElementById('mdzip-loading')?.remove();
   acceptChanges = true;
-  post({ type: 'opened' });
-  if (snapshot) scheduleContents(snapshot);
+}
+
+// Bytes the editor now shows that Visual Studio hasn't saved: write them
+// to the scratch file and keep the file marked unsaved until it's saved.
+function markUnsaved(bytes: Uint8Array): Promise<boolean> {
+  changeSeq++;
+  stale = true;
+  post({ type: 'stale' });
+  forcedDirty = true;
+  postDirty(true);
+  return write(bytes, changeSeq);
+}
+
+// The archive as it is now, with every edit.
+async function currentBytes(): Promise<Uint8Array | null> {
+  const flushed = await view?.flush();
+  return flushed ? new Uint8Array(await flushed.bytes.arrayBuffer()) : null;
+}
+
+/**
+ * Download Web Images: asks, downloads (Visual Studio fetches each image),
+ * reopens the archive with them, unsaved, and lists what failed. `quiet`:
+ * say nothing if there's nothing to download (after adding files).
+ */
+async function downloadWebImages(quiet: boolean): Promise<void> {
+  if (!view || webImagesBusy) return;
+  webImagesBusy = true;
+  const opened = openCount;
+  try {
+    const before = await currentBytes();
+    if (!before) return;
+    const scan = await scanArchiveWebImages(before);
+    if (!scan.urls.length) {
+      if (!quiet) post({ type: 'notice', message: noWebImagesMessage(scan.badges.length) });
+      return;
+    }
+    const choice = await askToDownload(colorScheme, { count: scan.urls.length, badges: scan.badges.length });
+    if (!choice) return;
+
+    const controller = new AbortController();
+    const progress = showProgress(colorScheme);
+    void progress.canceled.then(() => {
+      controller.abort();
+      imageFetcher.cancel();
+    });
+    let result;
+    try {
+      result = await downloadWebImagesIntoArchive(before, imageFetcher.fetcher, {
+        recordSources: choice.recordSources,
+        signal: controller.signal,
+        onProgress: (p) => progress.update(p),
+      });
+    } finally {
+      progress.close();
+    }
+    // Canceled, or the file was reloaded from disk meanwhile: change nothing.
+    if (result.canceled || opened !== openCount) return;
+
+    const path = snapshot?.currentPath ?? undefined;
+    const wasDirty = dirty;
+    if (result.added.length) {
+      await show(result.bytes, path);
+      await markUnsaved(result.bytes);
+    }
+    if ((await showResult(colorScheme, result)) === 'undo' && opened === openCount) {
+      await show(before, path);
+      if (wasDirty) await markUnsaved(before);
+      else {
+        forcedDirty = false;
+        postDirty(false);
+        // The scratch file still holds the downloaded images; put the archive back.
+        await write(before, changeSeq);
+      }
+    }
+  } catch (error) {
+    post({ type: 'error', message: 'Could not download the images: ' + errorText(error) });
+  } finally {
+    webImagesBusy = false;
+  }
 }
 
 // Commit pending editor text and write the scratch file. Resolves false if
@@ -218,8 +358,12 @@ for (const type of ['beforeinput', 'paste', 'cut', 'drop']) document.addEventLis
 async function act(message: ActMessage & { id?: number }, handles: unknown[]): Promise<void> {
   try {
     if (!view || !snapshot) throw new Error('The file is still opening.');
-    const text = await runAction(view, snapshot, message, handles);
+    if (webImagesBusy) throw new Error('Wait for Download Web Images to finish.');
+    let addedWebImages = 0;
+    const text = await runAction(view, snapshot, message, handles, { addedWebImages: (count) => (addedWebImages = count) });
     post({ type: 'acted', id: message.id, message: text });
+    // A Markdown document added with images from the web: offer to copy them in.
+    if (addedWebImages > 0) void downloadWebImages(true);
   } catch (error) {
     post({ type: 'acted', id: message.id });
     post({ type: 'error', message: errorText(error) });
@@ -239,10 +383,21 @@ host?.addEventListener('message', (event) => {
       void flushForHost();
       break;
     case 'persisted':
+      forcedDirty = false;
+      dirty = false;
       view?.markPersisted();
       break;
     case 'colorScheme':
-      if (message.colorScheme) view?.setColorScheme(message.colorScheme);
+      if (message.colorScheme) {
+        colorScheme = message.colorScheme;
+        view?.setColorScheme(message.colorScheme);
+      }
+      break;
+    case 'webImages':
+      void downloadWebImages(false);
+      break;
+    case 'fetchedImage':
+      imageFetcher.answer(event.data as FetchedImageMessage);
       break;
     case 'navigation':
       navigationVisible = message.visible === true;
